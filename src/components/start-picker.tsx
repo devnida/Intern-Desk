@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CalendarClock, X } from "lucide-react";
 import { startBucketLabel } from "@/lib/filters";
 
@@ -37,9 +38,14 @@ export function StartPicker({
   onChange: (next: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [pos, setPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
 
   // fixed position computed from the button, kept inside the viewport (the page panels clip overflow)
   const place = () => {
@@ -55,7 +61,11 @@ export function StartPicker({
     if (!open) return;
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const close = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !panel.current?.contains(t))
+        setOpen(false);
+    };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
@@ -68,14 +78,24 @@ export function StartPicker({
   }, [open]);
 
   const count = Object.fromEntries(options.map((o) => [o.key, o.n]));
-  const years = [...new Set(options.map((o) => o.key.match(/\d{4}/)?.[0]).filter((y): y is string => !!y))].sort();
+  const years = [
+    ...new Set(
+      options
+        .map((o) => o.key.match(/\d{4}/)?.[0])
+        .filter((y): y is string => !!y),
+    ),
+  ].sort();
   const selected = new Set(value);
   const toggle = (k: string) => {
     const next = new Set(selected);
     if (next.has(k)) next.delete(k);
     else next.add(k);
     // keep calendar order in the URL
-    const order = ["immediate", ...years.flatMap((y) => ROW.map((r) => r.key(y))), "unknown"];
+    const order = [
+      "immediate",
+      ...years.flatMap((y) => ROW.map((r) => r.key(y))),
+      "unknown",
+    ];
     onChange(order.filter((o) => next.has(o)));
   };
 
@@ -90,11 +110,17 @@ export function StartPicker({
         onClick={() => toggle(k)}
         aria-pressed={on}
         className={`flex min-w-0 flex-col items-center rounded-lg border px-1 py-1.5 text-xs transition disabled:cursor-default disabled:opacity-35 ${
-          on ? "border-ink bg-ink text-white" : "border-line bg-panel hover:border-gray-bd hover:bg-soft"
+          on
+            ? "border-ink bg-ink text-white"
+            : "border-line bg-panel hover:border-gray-bd hover:bg-soft"
         }`}
       >
         <span className="max-w-full truncate font-medium">{label}</span>
-        <span className={`text-[10px] tabular-nums ${on ? "text-white/70" : "text-muted"}`}>{n || "–"}</span>
+        <span
+          className={`text-[10px] tabular-nums ${on ? "text-white/70" : "text-muted"}`}
+        >
+          {n || "–"}
+        </span>
       </button>
     );
   };
@@ -113,40 +139,57 @@ export function StartPicker({
           value.length ? "border-ink/40 font-medium" : "border-line"
         }`}
       >
-        <CalendarClock className="size-4 shrink-0 text-muted" strokeWidth={1.7} />
+        <CalendarClock
+          className="size-4 shrink-0 text-muted"
+          strokeWidth={1.7}
+        />
         <span className="truncate">{summary(value)}</span>
-        <span className="pointer-events-none absolute right-2.5 text-xs text-muted">▾</span>
+        <span className="pointer-events-none absolute right-2.5 text-xs text-muted">
+          ▾
+        </span>
       </button>
-      {open && pos && (
-        <div
-          style={{ top: pos.top, left: pos.left, width: pos.width }}
-          className="fixed z-50 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-xl border border-line bg-panel p-3 shadow-lg"
-        >
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-xs font-semibold">When does it start?</p>
-            {value.length > 0 && (
-              <button type="button" onClick={() => onChange([])} className="flex items-center gap-1 text-xs text-muted hover:text-ink">
-                <X className="size-3" /> Clear
-              </button>
-            )}
-          </div>
-          <div className="mb-2 grid grid-cols-2 gap-1.5 sm:w-1/2">
-            {chip("immediate", "Immediate")}
-            {chip("unknown", "Not stated")}
-          </div>
-          <div className="space-y-1.5">
-            {years.map((y) => (
-              <div key={y} className="grid grid-cols-[38px_repeat(7,minmax(0,1fr))] items-center gap-1">
-                <span className="text-xs font-semibold text-muted">{y}</span>
-                {ROW.map((r) => chip(r.key(y), r.label))}
-              </div>
-            ))}
-          </div>
-          <p className="mt-2.5 text-[11px] leading-snug text-muted">
-            Pick several to combine them (e.g. Q1 + Q2). A period that spans several months counts in the quarter it starts in.
-          </p>
-        </div>
-      )}
+      {open &&
+        pos &&
+        createPortal(
+          <div
+            ref={panel}
+            style={{ top: pos.top, left: pos.left, width: pos.width }}
+            className="fixed z-50 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-xl border border-line bg-panel p-3 shadow-lg"
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-xs font-semibold">When does it start?</p>
+              {value.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onChange([])}
+                  className="flex items-center gap-1 text-xs text-muted hover:text-ink"
+                >
+                  <X className="size-3" /> Clear
+                </button>
+              )}
+            </div>
+            <div className="mb-2 grid grid-cols-2 gap-1.5 sm:w-1/2">
+              {chip("immediate", "Immediate")}
+              {chip("unknown", "Not stated")}
+            </div>
+            <div className="space-y-1.5">
+              {years.map((y) => (
+                <div
+                  key={y}
+                  className="grid grid-cols-[38px_repeat(7,minmax(0,1fr))] items-center gap-1"
+                >
+                  <span className="text-xs font-semibold text-muted">{y}</span>
+                  {ROW.map((r) => chip(r.key(y), r.label))}
+                </div>
+              ))}
+            </div>
+            <p className="mt-2.5 text-[11px] leading-snug text-muted">
+              Pick several to combine them (e.g. Q1 + Q2). A period that spans
+              several months counts in the quarter it starts in.
+            </p>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
