@@ -63,6 +63,29 @@ export async function newSince(): Promise<string> {
   return rows[0]?.value ?? "9999-01-01T00:00:00Z";
 }
 
+/** Start period bucket for the filter: quarter of the first start month, with Summer/Spring/year-only kept apart. */
+const START_BUCKET = `(CASE
+  WHEN j.start_period IS NULL OR j.start_month IS NULL THEN 'unknown'
+  WHEN j.start_period = 'Immediate' THEN 'immediate'
+  WHEN j.start_period ILIKE 'summer%' THEN 'summer-' || left(j.start_month, 4)
+  WHEN j.start_period ILIKE 'spring%' THEN 'spring-' || left(j.start_month, 4)
+  WHEN j.start_period ~ '^[0-9]{4}$' THEN 'year-' || j.start_period
+  ELSE left(j.start_month, 4) || '-Q' || ((substr(j.start_month, 6, 2)::int - 1) / 3 + 1)
+END)`;
+
+/** Start buckets among open roles, in calendar order (for the filter). */
+export async function startOptions(): Promise<{ key: string; n: number }[]> {
+  const rows = await q<{ key: string; n: number }>(`SELECT ${START_BUCKET} AS key, COUNT(*)::int AS n FROM jobs j WHERE ${OPEN} GROUP BY 1`);
+  const rank = (k: string) => {
+    if (k === "immediate") return "0";
+    if (k === "unknown") return "9";
+    const y = k.match(/\d{4}/)?.[0] ?? "9999";
+    const sub = k.startsWith("spring") ? "Q1z" : k.startsWith("summer") ? "Q2z" : k.startsWith("year") ? "Q5" : k.slice(5);
+    return `1${y}${sub}`;
+  };
+  return rows.sort((a, b) => rank(a.key).localeCompare(rank(b.key)));
+}
+
 class Params {
   list: unknown[] = [];
   add(v: unknown) {
@@ -81,6 +104,7 @@ function where(f: JobFilters, p: Params, since: string, opts: { ignoreStage?: bo
   if (f.cat) c.push(`j.category = ${p.add(f.cat)}`);
   if (f.type) c.push(`j.job_type = ${p.add(f.type)}`);
   if (f.country) c.push(`${p.add(f.country)} = ANY(j.countries)`);
+  if (f.start) c.push(`${START_BUCKET} = ${p.add(f.start)}`);
   if (f.status === "open") c.push(OPEN);
   if (f.status === "closed") c.push(`NOT ${OPEN}`);
   if (f.fresh === "sync") c.push(`NOT j.initial AND j.first_seen >= ${p.add(since)}`);

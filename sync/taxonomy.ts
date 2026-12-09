@@ -470,13 +470,25 @@ export function startFromTitle(text: string, jobType?: string): StartPeriod {
 }
 
 /** Fill a missing start period from the title, then from the programme type. */
+/** Start years outside this window are typos or reference numbers ("Summer 2022", "2077"). */
+function plausible(sp: StartPeriod): StartPeriod {
+  const y = Number(sp.month?.slice(0, 4));
+  const now = new Date().getUTCFullYear();
+  return sp.month && (y < now - 1 || y > now + 3) ? { label: null, month: null } : sp;
+}
+
 export function fillStart<T extends { startPeriod: string | null; startMonth: string | null; title: string; titleHint?: string | null;
   note?: string | null; jobType: string; season?: number | null; opensAt: string | null; startEstimated?: boolean }>(l: T): T {
-  if (l.startPeriod) return l;
-  let s = startFromTitle(`${l.title} ${l.titleHint ?? ""}`, l.jobType);
+  if (l.startPeriod) {
+    const ok = plausible({ label: l.startPeriod, month: l.startMonth });
+    if (ok.label) return l;
+    l.startPeriod = null;
+    l.startMonth = null;
+  }
+  let s = plausible(startFromTitle(`${l.title} ${l.titleHint ?? ""}`, l.jobType));
   // tracker notes like "Q2 2027" or "M&A Intern | Q3 & Q4 2027" (not "Application deadline: 30th November 2026")
-  if (!s.label && l.note && !/deadline|frist/i.test(l.note)) s = startFromTitle(l.note, l.jobType);
-  if (!s.label) s = startFromType(l.jobType, { season: l.season, opensAt: l.opensAt });
+  if (!s.label && l.note && !/deadline|frist/i.test(l.note)) s = plausible(startFromTitle(l.note, l.jobType));
+  if (!s.label) s = plausible(startFromType(l.jobType, { season: l.season, opensAt: l.opensAt }));
   if (s.label) {
     l.startPeriod = s.label;
     l.startMonth = s.month;

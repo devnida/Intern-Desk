@@ -2,7 +2,8 @@
 
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { Search, Globe2, Tag as TagIcon, Shapes, Radio, Sparkles, CircleDot, X } from "lucide-react";
+import { Search, Globe2, Tag as TagIcon, Shapes, Radio, Sparkles, CircleDot, X, CalendarClock } from "lucide-react";
+import { startBucketLabel } from "@/lib/filters";
 import { CATEGORIES, JOB_TYPES, SOURCES, SOURCE_META } from "@/lib/meta";
 
 function Select({
@@ -42,9 +43,9 @@ function Select({
   );
 }
 
-const FILTER_KEYS = ["q", "src", "cat", "type", "country", "status", "fresh", "hidden", "stage"];
+const FILTER_KEYS = ["q", "src", "cat", "type", "country", "start", "status", "fresh", "hidden", "stage"];
 
-export function FilterBar({ countries }: { countries: { country: string; n: number }[] }) {
+export function FilterBar({ countries, starts }: { countries: { country: string; n: number }[]; starts: { key: string; n: number }[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -116,6 +117,14 @@ export function FilterBar({ countries }: { countries: { country: string; n: numb
         label="Country"
         value={sp.get("country") ?? ""}
         options={[["", "All countries"], ...countries.map((c) => [c.country, `${c.country} (${c.n})`])]}
+        onChange={update}
+      />
+      <Select
+        icon={CalendarClock}
+        name="start"
+        label="Start"
+        value={sp.get("start") ?? ""}
+        options={[["", "Any start"], ...starts.map((s) => [s.key, `${startBucketLabel(s.key)} (${s.n})`])]}
         onChange={update}
       />
       <Select

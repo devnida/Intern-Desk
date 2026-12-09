@@ -9,6 +9,8 @@ export type JobFilters = {
   cat: string;
   type: string;
   country: string;
+  /** start bucket: "2027-Q1", "summer-2027", "year-2027", "immediate", "unknown" */
+  start: string;
   status: "open" | "closed" | "all";
   fresh: "" | "sync" | "3" | "7";
   stage: Stage | "all" | "active";
@@ -36,6 +38,7 @@ export function parseFilters(sp: SP): JobFilters {
     cat: (CATEGORIES as readonly string[]).includes(cat) ? cat : "",
     type: (JOB_TYPES as readonly string[]).includes(type) ? type : "",
     country: one(sp.country).slice(0, 60),
+    start: /^(immediate|unknown|\d{4}-Q[1-4]|summer-\d{4}|spring-\d{4}|year-\d{4})$/.test(one(sp.start)) ? one(sp.start) : "",
     status: status === "closed" || status === "all" ? status : "open",
     fresh: fresh === "sync" || fresh === "3" || fresh === "7" ? fresh : "",
     stage: isStage(stage) || stage === "active" ? (stage as Stage | "active") : "all",
@@ -48,6 +51,17 @@ export function parseFilters(sp: SP): JobFilters {
 
 export function defaultDir(sort: SortKey): "asc" | "desc" {
   return sort === "new" || sort === "opens" ? "desc" : "asc";
+}
+
+/** Human label for a start bucket key. */
+export function startBucketLabel(key: string) {
+  if (key === "immediate") return "Immediate";
+  if (key === "unknown") return "Not stated";
+  let m = key.match(/^(\d{4})-Q([1-4])$/);
+  if (m) return `Q${m[2]} ${m[1]}`;
+  m = key.match(/^(summer|spring|year)-(\d{4})$/);
+  if (m) return m[1] === "year" ? `${m[2]} (no month)` : `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}`;
+  return key;
 }
 
 /** Build a /jobs-style href keeping the current params and applying changes. */

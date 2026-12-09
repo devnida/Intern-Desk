@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { Download } from "lucide-react";
 import { requireSession } from "@/lib/auth";
-import { PAGE_SIZE, countryOptions, listJobs, stageCounts } from "@/lib/queries";
+import { PAGE_SIZE, countryOptions, listJobs, stageCounts, startOptions } from "@/lib/queries";
 import { hrefWith, parseFilters, type SP } from "@/lib/filters";
 import { SOURCE_META, type Stage } from "@/lib/meta";
 import { StageCards } from "@/components/stage-cards";
@@ -17,7 +17,7 @@ async function Content({ searchParams }: { searchParams: Promise<SP> }) {
   await requireSession();
   const sp = await searchParams;
   const f = parseFilters(sp);
-  const [{ rows, total }, counts, countries] = await Promise.all([listJobs(f), stageCounts(f), countryOptions()]);
+  const [{ rows, total }, counts, countries, starts] = await Promise.all([listJobs(f), stageCounts(f), countryOptions(), startOptions()]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const exportHref = hrefWith("/export", sp, { page: null });
   return (
@@ -32,7 +32,7 @@ async function Content({ searchParams }: { searchParams: Promise<SP> }) {
             </a>
           </div>
         )}
-        <FilterBar countries={countries} />
+        <FilterBar countries={countries} starts={starts} />
         <StageCards counts={counts} active={f.stage === "active" ? "all" : f.stage} hrefFor={(s: Stage | "all") => hrefWith("/jobs", sp, { stage: s === "all" ? null : s, page: null })} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 md:px-6">
