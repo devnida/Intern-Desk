@@ -42,7 +42,7 @@ export function Sidebar({ counts }: { counts: TrackerCounts | null }) {
   const src = path === "/jobs" ? (sp.get("src") ?? "") : null;
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
-  const trackerRow = (key: string, label: string, color: string | null, n: number | undefined, fresh: number | undefined) => {
+  const trackerRow = (key: string, label: string, color: string | null, n: number | undefined) => {
     const on = src === key;
     return (
       <Link
@@ -59,11 +59,6 @@ export function Sidebar({ counts }: { counts: TrackerCounts | null }) {
           <Layers className="size-3.5 shrink-0" strokeWidth={1.8} />
         )}
         <span className="flex-1 truncate">{label}</span>
-        {!!fresh && (
-          <span title={`${fresh} new since the last sync`} className="rounded-full bg-accent/10 px-1.5 text-[10px] font-semibold text-accent">
-            +{fresh}
-          </span>
-        )}
         <span className="text-xs tabular-nums text-muted">{n ?? "·"}</span>
       </Link>
     );
@@ -85,9 +80,9 @@ export function Sidebar({ counts }: { counts: TrackerCounts | null }) {
         <div className="mt-7">
           <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-muted uppercase">Trackers</p>
           <div className="flex gap-1 overflow-x-auto md:flex-col">
-            {trackerRow("", "All trackers", null, counts?.all.open, counts?.all.fresh)}
-            {(counts?.sources ?? Object.keys(SOURCE_META).map((s) => ({ source: s as SourceId, open: undefined, fresh: undefined }))).map((s) =>
-              trackerRow(s.source, SOURCE_META[s.source].label, SOURCE_META[s.source].color, s.open, s.fresh),
+            {trackerRow("", "All trackers", null, counts?.all.open)}
+            {(counts?.sources ?? Object.keys(SOURCE_META).map((s) => ({ source: s as SourceId, open: undefined }))).map((s) =>
+              trackerRow(s.source, SOURCE_META[s.source].label, SOURCE_META[s.source].color, s.open),
             )}
           </div>
           <p className="mt-1.5 hidden px-3 text-[11px] leading-snug text-muted md:block">Open roles per tracker.</p>

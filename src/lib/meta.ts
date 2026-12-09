@@ -5,14 +5,14 @@ export type SourceId = (typeof SOURCES)[number];
 
 export const SOURCE_META: Record<SourceId, { label: string; short: string; site: string; url: string; color: string }> = {
   trackr_uk: {
-    label: "Trackr · UK",
+    label: "Trackr 🇬🇧",
     short: "Trackr UK",
     site: "Trackr",
     url: "https://app.the-trackr.com/uk-finance",
     color: "#2f6bff",
   },
   trackr_de: {
-    label: "Trackr · Germany",
+    label: "Trackr 🇩🇪",
     short: "Trackr DE",
     site: "Trackr",
     url: "https://app.the-trackr.com/germany-finance",
