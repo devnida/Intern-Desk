@@ -57,3 +57,31 @@ test("emergers RSC extraction", () => {
   assert.equal(cs[0].name, "A [B]");
   assert.equal(cs[0].positions[0].title, "x}");
 });
+
+test("start period from titles", async () => {
+  const { startFromTitle, startFromType, fillStart } = await import("./taxonomy");
+  const L = (t: string, type?: string) => startFromTitle(t, type).label;
+  assert.equal(L("Q1 2028 Internship Programme (Frankfurt)"), "Q1 2028");
+  assert.equal(L("M&A Intern | Q3 & Q4 2027"), "Q3–Q4 2027");
+  assert.equal(L("Zurich Investment Intern Q4 2027 & Q1 2028"), "Q4 2027");
+  assert.equal(L("Intern H1 2027"), "H1 2027");
+  assert.equal(L("Praktikant M&A (m/w/d) - ab Februar 2027"), "Feb 2027");
+  assert.equal(L("Join the team as an Analyst in January 2027!"), "Jan 2027");
+  assert.equal(L("2027 | EMEA | Frankfurt | Investment Banking, Classic | Seasonal/Off Cycle Internship, Jan - March"), "Jan–Mar 2027");
+  assert.equal(L("2027 | EMEA | Frankfurt | Investment Banking, Classic | Seasonal/Off Cycle Internship, July - September"), "Jul–Sep 2027");
+  assert.equal(L("Investments Summer Analyst 2027"), "Summer 2027");
+  assert.equal(L("2027 Spring Insight Programme"), "Spring 2027");
+  assert.equal(L("RCM Internship Programme 2027", "Summer"), "Summer 2027");
+  assert.equal(L("2027 Graduate Programme - Fund Accounting", "Graduate"), "2027");
+  assert.equal(L("Marketing Transformation Intern"), null);
+  assert.equal(L("Risk Associate", "Graduate"), null);
+  assert.equal(L("Markets Intern 2027"), null, "a bare year on an off-cycle says nothing about the start");
+  assert.equal(startFromType("Summer", { opensAt: "2026-10-01" }).label, "Summer 2027");
+  assert.equal(startFromType("Summer", { opensAt: "2027-02-01" }).label, "Summer 2027");
+  assert.equal(startFromType("Graduate", { season: 2027 }).label, "2027");
+  assert.equal(startFromType("Off-cycle", { season: 2027 }).label, null);
+  const l = fillStart<Parameters<typeof fillStart>[0]>({ title: "Summer Intern, Economics", jobType: "Summer", startPeriod: null, startMonth: null, opensAt: null, season: 2027 });
+  assert.deepEqual([l.startPeriod, l.startMonth, l.startEstimated], ["Summer 2027", "2027-06", true]);
+  const kept = fillStart({ title: "x Q2 2027", jobType: "Off-cycle", startPeriod: "Q1 2027", startMonth: "2027-01", opensAt: null });
+  assert.equal(kept.startPeriod, "Q1 2027");
+});

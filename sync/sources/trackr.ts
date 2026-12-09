@@ -93,6 +93,7 @@ export function mapTrackr(source: SourceId, country: string, p: TrackrProgramme)
     requirements: hasReq ? requirements : null,
     note: p.notes?.trim() || null,
     sourceClosed: cats.includes("Expired Jobs"),
+    season: Number(SEASON) || null,
     company_info: { name: company, careersUrl: cleanUrl(p.company?.careersSite ?? null) } satisfies CompanyInfo,
   };
 }

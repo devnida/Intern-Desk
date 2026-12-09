@@ -385,3 +385,118 @@ export function isoDate(v: unknown): string | null {
   const m = v.match(/^(\d{4}-\d{2}-\d{2})/);
   return m ? m[1] : null;
 }
+
+// ------------------------------------------------- start period inference
+
+const MONTH_WORDS: [RegExp, number][] = [
+  [/\b(january|januar|janvier|enero|gennaio|jan)\b/i, 1],
+  [/\b(february|februar|février|fevrier|febrero|febbraio|feb)\b/i, 2],
+  [/\b(march|märz|maerz|mars|marzo|mar)\b/i, 3],
+  [/\b(april|avril|abril|aprile|apr)\b/i, 4],
+  [/\b(may|mai|mayo|maggio)\b/i, 5],
+  [/\b(june|juni|juin|junio|giugno|jun)\b/i, 6],
+  [/\b(july|juli|juillet|julio|luglio|jul)\b/i, 7],
+  [/\b(august|août|aout|agosto|aug)\b/i, 8],
+  [/\b(september|septembre|septiembre|settembre|sept?)\b/i, 9],
+  [/\b(october|oktober|octobre|octubre|ottobre|oct|okt)\b/i, 10],
+  [/\b(november|novembre|noviembre|nov)\b/i, 11],
+  [/\b(december|dezember|décembre|decembre|diciembre|dicembre|dec|dez)\b/i, 12],
+];
+
+const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
+
+/**
+ * Start period hidden in a posting title: "Q1 2028 Internship", "Intern H1 2027", "M&A Intern | Q3 & Q4 2027",
+ * "Praktikant M&A - ab Februar 2027", "Summer Analyst 2027", "2027 Spring Insight Programme".
+ */
+export function startFromTitle(text: string, jobType?: string): StartPeriod {
+  const t = text.replace(/\s+/g, " ");
+  // "Q1 2028", "Q3 & Q4 2027", "2027 Q2"
+  let m = t.match(/\b((?:Q[1-4]\b\s*(?:&|and|\/|,|-|–|\+)?\s*)+)(20\d\d)\b/i);
+  const qs = m ? [...m[1].matchAll(/Q([1-4])/gi)].map((x) => Number(x[1])) : [];
+  let qy = m?.[2];
+  if (!m) {
+    m = t.match(/\b(20\d\d)\b\s*\bQ([1-4])\b/i);
+    if (m) {
+      qs.push(Number(m[2]));
+      qy = m[1];
+    }
+  }
+  if (qs.length && qy) {
+    const a = Math.min(...qs);
+    const b = Math.max(...qs);
+    return { label: a === b ? `Q${a} ${qy}` : `Q${a}–Q${b} ${qy}`, month: ym(Number(qy), (a - 1) * 3 + 1) };
+  }
+  m = t.match(/\bH([12])\b[^0-9]{0,6}?\b(20\d\d)\b/i) ?? t.match(/\b(20\d\d)\b\s*\bH([12])\b/i);
+  if (m) {
+    const [h, y] = /^20/.test(m[1]) ? [m[2], m[1]] : [m[1], m[2]];
+    return { label: `H${h} ${y}`, month: ym(Number(y), h === "1" ? 1 : 7) };
+  }
+  const year = t.match(/\b(202[5-9]|203\d)\b/)?.[1];
+  // a month name right before the year ("ab Februar 2027", "January 2027"), or anywhere in
+  // pipe-separated programme titles ("2027 | EMEA | Frankfurt | ... | Seasonal/Off Cycle Internship, Jan - March")
+  if (year) {
+    const piped = (t.match(/\|/g) ?? []).length >= 2;
+    const found: number[] = [];
+    for (const [re, mo] of MONTH_WORDS) {
+      const near = new RegExp(`${re.source}\\.?[\\s,/-]{0,3}${year}`, "i");
+      if (near.test(t) || (piped && re.test(t))) found.push(mo);
+    }
+    if (found.length === 1 || (found.length > 1 && !piped)) {
+      const mo = Math.min(...found);
+      return { label: `${MONTHS[mo - 1]} ${year}`, month: ym(Number(year), mo) };
+    }
+    if (found.length > 1) {
+      const a = Math.min(...found);
+      const b = Math.max(...found);
+      return { label: `${MONTHS[a - 1]}–${MONTHS[b - 1]} ${year}`, month: ym(Number(year), a) };
+    }
+  }
+  m = t.match(/\b(summer|sommer)\b[^0-9]{0,20}?\b(20\d\d)\b/i) ?? t.match(/\b(20\d\d)\b[^0-9]{0,30}?\b(summer|sommer)\b/i);
+  if (m) {
+    const y = /^20/.test(m[1]) ? m[1] : m[2];
+    return { label: `Summer ${y}`, month: ym(Number(y), 6) };
+  }
+  m = t.match(/\b(spring|frühjahr)\b[^0-9]{0,30}?\b(20\d\d)\b/i) ?? t.match(/\b(20\d\d)\b[^0-9]{0,30}?\b(spring|frühjahr)\b/i);
+  if (m) {
+    const y = /^20/.test(m[1]) ? m[1] : m[2];
+    return { label: `Spring ${y}`, month: ym(Number(y), 3) };
+  }
+  // a bare year on a summer / graduate / placement programme
+  if (year && jobType === "Summer") return { label: `Summer ${year}`, month: ym(Number(year), 6) };
+  if (year && (jobType === "Graduate" || jobType === "Placement")) return { label: year, month: ym(Number(year), 9) };
+  if (year && jobType === "Spring week") return { label: `Spring ${year}`, month: ym(Number(year), 3) };
+  return { label: null, month: null };
+}
+
+/** Fill a missing start period from the title, then from the programme type. */
+export function fillStart<T extends { startPeriod: string | null; startMonth: string | null; title: string; titleHint?: string | null;
+  note?: string | null; jobType: string; season?: number | null; opensAt: string | null; startEstimated?: boolean }>(l: T): T {
+  if (l.startPeriod) return l;
+  let s = startFromTitle(`${l.title} ${l.titleHint ?? ""}`, l.jobType);
+  // tracker notes like "Q2 2027" or "M&A Intern | Q3 & Q4 2027" (not "Application deadline: 30th November 2026")
+  if (!s.label && l.note && !/deadline|frist/i.test(l.note)) s = startFromTitle(l.note, l.jobType);
+  if (!s.label) s = startFromType(l.jobType, { season: l.season, opensAt: l.opensAt });
+  if (s.label) {
+    l.startPeriod = s.label;
+    l.startMonth = s.month;
+    l.startEstimated = true;
+  }
+  return l;
+}
+
+/**
+ * Last resort from the programme type: Trackr lists programmes per recruiting season (summer 2027 etc.);
+ * a summer internship opening in the autumn is for the following summer.
+ */
+export function startFromType(jobType: string, opts: { season?: number | null; opensAt?: string | null }): StartPeriod {
+  let year = opts.season ?? null;
+  if (!year && jobType === "Summer" && opts.opensAt) {
+    const [y, mo] = opts.opensAt.split("-").map(Number);
+    year = mo >= 7 ? y + 1 : y;
+  }
+  if (!year) return { label: null, month: null };
+  if (jobType === "Summer") return { label: `Summer ${year}`, month: ym(year, 6) };
+  if (jobType === "Graduate" || jobType === "Placement") return { label: String(year), month: ym(year, 9) };
+  return { label: null, month: null };
+}

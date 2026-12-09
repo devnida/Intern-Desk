@@ -92,7 +92,10 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           <Fact label="Closes">
             <ClosesCell closes={job.closes_at} rolling={job.rolling} open={job.is_open} />
           </Fact>
-          <Fact label="Start">{job.start_period ?? "—"}</Fact>
+          <Fact label="Start">
+            {job.start_period ?? "—"}
+            {job.start_estimated && <span className="block text-[11px] text-muted">estimated from the title / programme type</span>}
+          </Fact>
           <Fact label="Status">{job.is_open ? "Open" : job.closed_at ? `Closed (gone from trackers ${fmtDate(job.closed_at)})` : "Deadline passed"}</Fact>
           <Fact label="Found">{fmtDateTime(job.first_seen)}</Fact>
           <Fact label="Last seen">{fmtDateTime(job.last_seen)}</Fact>

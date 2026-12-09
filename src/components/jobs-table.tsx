@@ -295,8 +295,11 @@ export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?
                     <span className="text-muted">—</span>
                   )}
                 </td>
-                <td className="truncate px-3 py-2.5 text-[13px]" title={r.start_period ?? ""}>
-                  {r.start_period ?? <span className="text-muted">—</span>}
+                <td
+                  className={`truncate px-3 py-2.5 text-[13px] ${r.start_estimated ? "text-muted italic" : ""}`}
+                  title={r.start_estimated ? `${r.start_period} (estimated from the title or programme type)` : (r.start_period ?? "")}
+                >
+                  {r.start_period ?? <span className="text-muted not-italic">—</span>}
                 </td>
                 <td className="px-3 py-2.5 text-[13px] whitespace-nowrap text-ink/80">{fmtShort(r.opens_at)}</td>
                 <td className="px-3 py-2.5 text-[13px]">

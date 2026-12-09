@@ -15,6 +15,7 @@ export type JobRow = {
   job_type: string;
   start_period: string | null;
   start_month: string | null;
+  start_estimated: boolean;
   opens_at: string | null;
   closes_at: string | null;
   rolling: boolean | null;
@@ -49,7 +50,7 @@ const NOT_HIDDEN = `(COALESCE(a.stage, 'new') <> 'new'
 function select(newSinceParam: string) {
   return `
   SELECT j.id, j.title, j.company, j.company_id, j.locations, j.countries, j.category, j.subcategory, j.job_type,
-         j.start_period, j.start_month, j.opens_at, j.closes_at, j.rolling, j.apply_url, j.requirements, j.first_seen,
+         j.start_period, j.start_month, j.start_estimated, j.opens_at, j.closes_at, j.rolling, j.apply_url, j.requirements, j.first_seen,
          j.closed_at, (NOT j.initial AND j.first_seen >= ${newSinceParam}::timestamptz) AS is_new, ${OPEN} AS is_open,
          (SELECT string_agg(DISTINCT l.source, ',') FROM listings l WHERE l.job_id = j.id) AS sources,
          COALESCE(a.stage, 'new') AS stage, a.follow_up, a.applied_at, (COALESCE(a.notes, '') <> '') AS has_notes,

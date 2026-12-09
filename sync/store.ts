@@ -20,6 +20,7 @@ type JobRec = {
   job_type: string;
   start_period: string | null;
   start_month: string | null;
+  start_estimated: boolean;
   opens_at: string | null;
   closes_at: string | null;
   rolling: boolean | null;
@@ -84,6 +85,16 @@ async function upsertCompanies(db: pg.Pool, source: SourceId, infos: CompanyInfo
   return ids;
 }
 
+/** A start period stated by a tracker beats an estimated one; otherwise the more trusted source wins. */
+function pickStart(job: JobRec, l: Listing, better: boolean) {
+  const mine = { start_period: job.start_period, start_month: job.start_month, start_estimated: job.start_estimated };
+  if (!l.startPeriod) return mine;
+  const theirs = { start_period: l.startPeriod, start_month: l.startMonth, start_estimated: Boolean(l.startEstimated) };
+  if (!job.start_period) return theirs;
+  if (job.start_estimated !== theirs.start_estimated) return job.start_estimated ? theirs : mine;
+  return better ? theirs : mine;
+}
+
 function applyListing(job: JobRec, l: Listing, companyId: number | null): JobRec {
   const better = PRIORITY[l.source] <= PRIORITY[job.primary_source];
   const pick = <T>(mine: T | null, theirs: T | null) => (better ? (theirs ?? mine) : (mine ?? theirs));
@@ -96,8 +107,7 @@ function applyListing(job: JobRec, l: Listing, companyId: number | null): JobRec
     category: better || job.category === "Other" ? l.category : job.category,
     subcategory: pick(job.subcategory, l.subcategory),
     job_type: better || job.job_type === "Other" ? l.jobType : job.job_type,
-    start_period: pick(job.start_period, l.startPeriod),
-    start_month: pick(job.start_month, l.startMonth),
+    ...pickStart(job, l, better),
     opens_at: pick(job.opens_at, l.opensAt),
     closes_at: pick(job.closes_at, l.closesAt),
     rolling: pick(job.rolling, l.rolling),
@@ -134,7 +144,7 @@ export async function storeSource(
   const jobRows = (
     await db.query<JobRec & { sources: string[] | null }>(
       `SELECT j.id, j.dedup_key, j.primary_source, j.company_id, j.company, j.title, j.locations, j.countries, j.category,
-              j.subcategory, j.job_type, j.start_period, j.start_month, to_char(j.opens_at,'YYYY-MM-DD') AS opens_at,
+              j.subcategory, j.job_type, j.start_period, j.start_month, j.start_estimated, to_char(j.opens_at,'YYYY-MM-DD') AS opens_at,
               to_char(j.closes_at,'YYYY-MM-DD') AS closes_at, j.rolling, j.apply_url, j.requirements, j.note, j.initial,
               (SELECT array_agg(l.source || ':' || l.ext_id) FROM listings l WHERE l.job_id = j.id) AS sources
        FROM jobs j`,
@@ -187,6 +197,7 @@ export async function storeSource(
           job_type: l.jobType,
           start_period: null,
           start_month: null,
+          start_estimated: false,
           opens_at: null,
           closes_at: null,
           rolling: null,
@@ -209,7 +220,7 @@ export async function storeSource(
   const toInsert = [...touched.values()].filter((j) => j.id === null);
   const toUpdate = [...touched.values()].filter((j) => j.id !== null && j.dirty);
   const cols = `dedup_key text, primary_source text, company_id int, company text, title text, locations text[], countries text[],
-    category text, subcategory text, job_type text, start_period text, start_month text, opens_at date, closes_at date,
+    category text, subcategory text, job_type text, start_period text, start_month text, start_estimated boolean, opens_at date, closes_at date,
     rolling boolean, apply_url text, requirements jsonb, note text, initial boolean`;
   const plain = (j: JobRec) => {
     const rest = { ...j };
@@ -219,9 +230,9 @@ export async function storeSource(
   for (const part of chunk(toInsert, 500)) {
     const res = await db.query<{ id: number; dedup_key: string }>(
       `INSERT INTO jobs (dedup_key, primary_source, company_id, company, title, locations, countries, category, subcategory,
-         job_type, start_period, start_month, opens_at, closes_at, rolling, apply_url, requirements, note, initial)
+         job_type, start_period, start_month, start_estimated, opens_at, closes_at, rolling, apply_url, requirements, note, initial)
        SELECT dedup_key, primary_source, company_id, company, title, locations, countries, category, subcategory,
-         job_type, start_period, start_month, opens_at, closes_at, rolling, apply_url, requirements, note, initial
+         job_type, start_period, start_month, start_estimated, opens_at, closes_at, rolling, apply_url, requirements, note, initial
        FROM json_to_recordset($1::json) AS r(${cols})
        ON CONFLICT (dedup_key) DO NOTHING
        RETURNING id, dedup_key`,
@@ -236,7 +247,7 @@ export async function storeSource(
     await db.query(
       `UPDATE jobs j SET primary_source = r.primary_source, company_id = r.company_id, locations = r.locations,
          countries = r.countries, category = r.category, subcategory = r.subcategory, job_type = r.job_type,
-         start_period = r.start_period, start_month = r.start_month, opens_at = r.opens_at, closes_at = r.closes_at,
+         start_period = r.start_period, start_month = r.start_month, start_estimated = r.start_estimated, opens_at = r.opens_at, closes_at = r.closes_at,
          rolling = r.rolling, apply_url = r.apply_url, requirements = r.requirements, note = r.note
        FROM json_to_recordset($1::json) AS r(id int, ${cols})
        WHERE j.id = r.id`,

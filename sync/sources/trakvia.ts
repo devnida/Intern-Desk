@@ -69,6 +69,7 @@ export function mapTrakvia(j: TJob): Listing {
     requirements: null,
     note: raw !== j.title ? `Original title: ${raw}` : null,
     sourceClosed: false,
+    titleHint: raw,
     company_info: { name: company, tier: j.tier ?? null },
   };
 }

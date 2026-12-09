@@ -26,6 +26,12 @@ export type Listing = {
   /** the tracker itself marks the role as closed */
   sourceClosed: boolean;
   company_info?: CompanyInfo;
+  /** recruiting season the tracker files the role under (Trackr) */
+  season?: number | null;
+  /** extra text to look for a start period in (e.g. the original posting title) */
+  titleHint?: string | null;
+  /** start period guessed from title / programme type, not stated by the tracker */
+  startEstimated?: boolean;
 };
 
 export type CompanyInfo = {

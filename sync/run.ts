@@ -8,6 +8,7 @@
 import { SOURCES, isSource, type SourceId } from "../src/lib/meta";
 import { connect, migrate } from "./db";
 import { refreshJobState, storeSource } from "./store";
+import { fillStart } from "./taxonomy";
 import { emergersIb, emergersPe } from "./sources/emergers";
 import { trackrDe, trackrUk } from "./sources/trackr";
 import { trakvia } from "./sources/trakvia";
@@ -30,6 +31,7 @@ async function main() {
   if (dry) {
     for (const s of sources) {
       const r = await s.fetch();
+      r.listings.forEach(fillStart);
       console.log(`${s.id}: ${r.listings.length} roles, complete=${r.complete} ${r.info ?? ""}`);
       console.log(JSON.stringify(r.listings.slice(0, 2), null, 2));
     }
@@ -49,6 +51,7 @@ async function main() {
     const runId = run.rows[0].id;
     try {
       const r = await s.fetch();
+      r.listings.forEach(fillStart);
       if (r.listings.length === 0) throw new Error("0 roles returned: refusing to treat everything as closed");
       const res = await storeSource(db, s.id, r.listings, r.companies, r.complete, started);
       await db.query(

@@ -45,6 +45,9 @@ CREATE INDEX IF NOT EXISTS jobs_closes_at ON jobs (closes_at);
 CREATE INDEX IF NOT EXISTS jobs_company ON jobs (company_id);
 CREATE INDEX IF NOT EXISTS jobs_category ON jobs (category);
 
+-- added after the first version
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS start_estimated boolean NOT NULL DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS listings (
   id            serial PRIMARY KEY,
   job_id        int NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
