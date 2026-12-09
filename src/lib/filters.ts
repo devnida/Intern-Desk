@@ -13,7 +13,9 @@ export type JobFilters = {
   start: string[];
   status: "open" | "closed" | "all";
   fresh: "" | "sync" | "3" | "7";
-  stage: Stage | "all" | "active";
+  stage: Stage | "all" | "active" | "todo";
+  /** closes within N days */
+  closes: number;
   hidden: boolean;
   sort: SortKey;
   dir: "asc" | "desc";
@@ -44,16 +46,22 @@ export function parseFilters(sp: SP): JobFilters {
       .slice(0, 30),
     status: status === "closed" || status === "all" ? status : "open",
     fresh: fresh === "sync" || fresh === "3" || fresh === "7" ? fresh : "",
-    stage: isStage(stage) || stage === "active" ? (stage as Stage | "active") : "all",
+    stage: isStage(stage) || stage === "active" || stage === "todo" ? (stage as Stage | "active" | "todo") : "all",
+    closes: Math.max(0, Math.min(365, Math.floor(Number(one(sp.closes)) || 0))),
     hidden: one(sp.hidden) === "1",
     sort: SORT_KEYS.includes(sort) ? sort : "new",
     dir: one(sp.dir) === "asc" ? "asc" : one(sp.dir) === "desc" ? "desc" : defaultDir(SORT_KEYS.includes(sort) ? sort : "new"),
-    page: Math.max(1, Math.min(1000, Number(one(sp.page)) || 1)),
+    page: Math.max(1, Math.min(1000, Math.floor(Number(one(sp.page)) || 1))),
   };
 }
 
 export function defaultDir(sort: SortKey): "asc" | "desc" {
   return sort === "new" || sort === "opens" ? "desc" : "asc";
+}
+
+/** Positive int4 id from a route segment, or null (→ 404). */
+export function parseId(raw: string): number | null {
+  return /^\d{1,9}$/.test(raw) && Number(raw) > 0 ? Number(raw) : null;
 }
 
 /** Human label for a start bucket key. */

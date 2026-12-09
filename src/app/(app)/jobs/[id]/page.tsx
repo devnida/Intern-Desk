@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Mail, Building2, Info } from "lucide-react";
 import { requireSession } from "@/lib/auth";
 import { getJob } from "@/lib/queries";
+import { parseId } from "@/lib/filters";
 import { SOURCE_META, isSource, STAGE_META } from "@/lib/meta";
 import {
   ClosesCell,
@@ -33,8 +34,8 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
   await requireSession();
-  const id = Number((await params).id);
-  if (!Number.isInteger(id)) notFound();
+  const id = parseId((await params).id);
+  if (id === null) notFound();
   const job = await getJob(id);
   if (!job) notFound();
   const company = job.companyInfo;

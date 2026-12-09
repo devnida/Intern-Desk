@@ -1,6 +1,6 @@
 import { SOURCE_META, type Category, type SourceId } from "../../src/lib/meta";
 import { getText } from "../http";
-import { categoryFromText, cityCountry, formatMonths, isoDate, jobTypeFromTitle, uniq } from "../taxonomy";
+import { categoryFromText, cityCountry, formatMonths, isoDate, jobTypeFromTitle, saneDates, uniq } from "../taxonomy";
 import type { CompanyInfo, FetchResult, Listing, Source } from "./types";
 
 type EPosition = {
@@ -98,8 +98,7 @@ export function mapEmergers(source: SourceId, companies: ECompany[]): { listings
         jobType: ((t) => (t === "Internship" ? "Off-cycle" : t))(jobTypeFromTitle(p.title, "Off-cycle")),
         startPeriod: start.label,
         startMonth: start.month,
-        opensAt: isoDate(p.openingDate),
-        closesAt: isoDate(p.deadline),
+        ...saneDates(isoDate(p.openingDate), isoDate(p.deadline)),
         rolling: null,
         applyUrl: p.careersUrl || c.careersUrl,
         sourceUrl: SOURCE_META[source].url,

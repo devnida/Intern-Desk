@@ -1,5 +1,20 @@
 import { getText, sleep } from "../http";
-import { isoDate, parseStartLabel, splitLocation, trakviaCategory, trakviaType, uniq } from "../taxonomy";
+import { isoDate, parseStartLabel, saneDates, splitLocation, trakviaCategory, trakviaType, uniq } from "../taxonomy";
+
+const INTERN_WORD =
+  /intern|stage|stagiaire|praktik|werkstud|alternan|apprenti|pr[aá]cticas|\bbeca|tirocin|placement|trainee|graduate|summer|off[- ]?cycle|working student|\bv\.?i\.?e\b|spring|insight/i;
+const PERMANENT =
+  /\b(h\/f|f\/h|m\/f|f\/m|chargé|charge d|ingénieur|ingenieur|gestionnaire|chef|responsable|manager|senior|directeur|director)\b/i;
+
+/**
+ * Trakvia writes "… Intern" into many translated titles; the original posting title tells whether it
+ * really is an internship. Permanent French "H/F" roles without any internship word become Graduate (entry-level).
+ */
+export function trakviaJobType(programm: string | null, title: string, raw: string) {
+  const t = trakviaType(programm, raw);
+  if ((t === "Off-cycle" || t === "Summer" || t === "Internship") && !INTERN_WORD.test(raw) && PERMANENT.test(raw)) return "Graduate";
+  return t === "Other" ? trakviaType(programm, `${title} ${raw}`) : t;
+}
 import { readAfter, type SValue } from "./seroval";
 import type { FetchResult, Listing, Source } from "./types";
 
@@ -58,11 +73,10 @@ export function mapTrakvia(j: TJob): Listing {
     countries: uniq(places.map((p) => p.country)),
     category: trakviaCategory(j.branche ?? null, `${j.title} ${raw}`),
     subcategory: j.branche ?? null,
-    jobType: trakviaType(j.programm ?? null, `${j.title} ${raw}`),
+    jobType: trakviaJobType(j.programm ?? null, j.title, raw),
     startPeriod: start.label,
     startMonth: start.month,
-    opensAt: isoDate(j.date_posted),
-    closesAt: isoDate(j.date_validthrough),
+    ...saneDates(isoDate(j.date_posted), isoDate(j.date_validthrough)),
     rolling: j.long_running ? true : null,
     applyUrl: searchUrl(company, raw),
     sourceUrl: `${BASE}?q=${encodeURIComponent(company)}`,

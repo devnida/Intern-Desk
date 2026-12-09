@@ -18,18 +18,19 @@ async function Content({ searchParams }: { searchParams: Promise<SP> }) {
   const qs = one(sp.q).slice(0, 100);
   const open = one(sp.open) !== "0";
   const src = isSource(one(sp.src)) ? one(sp.src) : "";
-  const page = Math.max(1, Number(one(sp.page)) || 1);
+  const page = Math.max(1, Math.min(1000, Math.floor(Number(one(sp.page)) || 1)));
   const { rows, total } = await listCompanies({ q: qs, open, src, page });
   return (
     <>
       <form className="flex flex-wrap items-center gap-2.5 border-b border-line px-5 py-4 md:px-6">
         <input
           name="q"
+          aria-label="Search company"
           defaultValue={qs}
           placeholder="Search company"
           className="h-10 min-w-[220px] flex-1 rounded-lg border border-line px-3 text-[13px] outline-none hover:border-gray-bd focus:border-accent"
         />
-        <select name="src" defaultValue={src} className="h-10 rounded-lg border border-line bg-panel px-3 text-[13px]">
+        <select name="src" aria-label="Tracker" defaultValue={src} className="h-10 rounded-lg border border-line bg-panel px-3 text-[13px]">
           <option value="">All trackers</option>
           {SOURCES.map((s) => (
             <option key={s} value={s}>
@@ -37,7 +38,7 @@ async function Content({ searchParams }: { searchParams: Promise<SP> }) {
             </option>
           ))}
         </select>
-        <select name="open" defaultValue={open ? "" : "0"} className="h-10 rounded-lg border border-line bg-panel px-3 text-[13px]">
+        <select name="open" aria-label="Open roles" defaultValue={open ? "" : "0"} className="h-10 rounded-lg border border-line bg-panel px-3 text-[13px]">
           <option value="">With open roles</option>
           <option value="0">All companies</option>
         </select>

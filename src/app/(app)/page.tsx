@@ -64,7 +64,7 @@ async function Content() {
     <div className="space-y-6 px-5 py-6 md:px-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="New since last sync" value={d.counts.fresh} href="/jobs?fresh=sync" tone="bg-rose-bg border-rose-bd" />
-        <Stat label="Closing in 7 days" value={d.counts.closing7} href="/jobs?sort=closes&dir=asc" tone="bg-orange-bg border-orange-bd" />
+        <Stat label="Closing in 7 days" value={d.counts.closing7} href="/jobs?closes=7&stage=todo&sort=closes&dir=asc" tone="bg-orange-bg border-orange-bd" />
         <Stat label="Active applications" value={d.counts.active} href="/applications" tone="bg-cyan-bg border-cyan-bd" />
         <Stat label="Interviews" value={d.counts.interviews} href="/jobs?stage=interview&status=all" tone="bg-lavender-bg border-lavender-bd" />
       </div>
@@ -96,7 +96,7 @@ async function Content() {
         )}
       </Section>
 
-      <Section icon={AlarmClock} title="Closing soon (10 days, not applied yet)" href="/jobs?sort=closes&dir=asc">
+      <Section icon={AlarmClock} title="Closing soon (10 days, not applied yet)" href="/jobs?closes=10&stage=todo&sort=closes&dir=asc">
         {d.closing.length ? (
           <ul>
             {d.closing.map((r) => (

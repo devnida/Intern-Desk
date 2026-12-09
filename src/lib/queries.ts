@@ -36,20 +36,23 @@ export type JobRow = {
 
 export const PAGE_SIZE = 25;
 
+/** "Today" in Zurich, whatever the database time zone is (Neon defaults to UTC). */
+export const TODAY = `((now() AT TIME ZONE 'Europe/Zurich')::date)`;
+
 /**
  * The internship should already have started: the start month is more than 2 months ago
  * (a year-only start such as "2026" only once that year is over). Trackers often keep such
  * postings online long after the start, so they don't count as open.
  */
-const START_PASSED = `(j.start_month IS NOT NULL AND j.start_period <> 'Immediate' AND CASE
-  WHEN j.start_period ~ '^[0-9]{4}$' THEN j.start_period::int < EXTRACT(YEAR FROM CURRENT_DATE)
-  ELSE j.start_month < to_char(CURRENT_DATE - interval '2 months', 'YYYY-MM') END)`;
+const START_PASSED = `(j.start_month IS NOT NULL AND COALESCE(j.start_period, '') <> 'Immediate' AND CASE
+  WHEN j.start_period ~ '^[0-9]{4}$' THEN j.start_period::int < EXTRACT(YEAR FROM ${TODAY})
+  ELSE j.start_month < to_char(${TODAY} - interval '2 months', 'YYYY-MM') END)`;
 
 /** Open = still listed by a tracker, deadline not passed, start not long gone. */
-export const OPEN = `(j.closed_at IS NULL AND (j.closes_at IS NULL OR j.closes_at >= CURRENT_DATE) AND NOT ${START_PASSED})`;
+export const OPEN = `(j.closed_at IS NULL AND (j.closes_at IS NULL OR j.closes_at >= ${TODAY}) AND NOT ${START_PASSED})`;
 
 export type JobStatus = "open" | "closed" | "deadline" | "start_passed";
-const STATUS = `(CASE WHEN j.closed_at IS NOT NULL THEN 'closed' WHEN j.closes_at < CURRENT_DATE THEN 'deadline'
+const STATUS = `(CASE WHEN j.closed_at IS NOT NULL THEN 'closed' WHEN j.closes_at < ${TODAY} THEN 'deadline'
   WHEN ${START_PASSED} THEN 'start_passed' ELSE 'open' END)`;
 
 const BASE = `
@@ -64,16 +67,18 @@ const NOT_HIDDEN = `(COALESCE(a.stage, 'new') <> 'new'
 function select(newSinceParam: string) {
   return `
   SELECT j.id, j.title, j.company, j.company_id, j.locations, j.countries, j.category, j.subcategory, j.job_type,
-         j.start_period, j.start_month, j.start_estimated, j.opens_at, j.closes_at, j.rolling, j.apply_url, j.requirements, j.first_seen,
+         j.start_period, j.start_month, j.start_estimated, j.opens_at, j.closes_at, j.rolling, COALESCE(j.apply_url, c.careers_url) AS apply_url, j.requirements, j.first_seen,
          j.closed_at, (NOT j.initial AND j.first_seen >= ${newSinceParam}::timestamptz) AS is_new, ${OPEN} AS is_open, ${STATUS} AS status,
          (SELECT string_agg(DISTINCT l.source, ',') FROM listings l WHERE l.job_id = j.id) AS sources,
-         COALESCE(a.stage, 'new') AS stage, a.follow_up, a.applied_at, (COALESCE(a.notes, '') <> '') AS has_notes,
+         COALESCE(a.stage, 'new') AS stage, a.follow_up, to_char(a.applied_at AT TIME ZONE 'Europe/Zurich', 'YYYY-MM-DD') AS applied_at, (COALESCE(a.notes, '') <> '') AS has_notes,
          COALESCE(a.checklist, '{}'::jsonb) AS checklist`;
 }
 
 /** Start of the latest sync: roles first seen since then are "new". */
 export async function newSince(): Promise<string> {
-  const rows = await q<{ value: string }>(`SELECT value FROM kv WHERE key = 'sync_started'`);
+  const rows = await q<{ value: string }>(
+    `SELECT value FROM kv WHERE key IN ('new_since', 'sync_started') ORDER BY (key = 'new_since') DESC LIMIT 1`,
+  );
   return rows[0]?.value ?? "9999-01-01T00:00:00Z";
 }
 
@@ -110,7 +115,8 @@ class Params {
 
 function where(f: JobFilters, p: Params, since: string, opts: { ignoreStage?: boolean } = {}) {
   const c: string[] = [];
-  if (f.src) c.push(`EXISTS (SELECT 1 FROM listings l WHERE l.job_id = j.id AND l.source = ${p.add(f.src)})`);
+  if (f.src) c.push(`EXISTS (SELECT 1 FROM listings l WHERE l.job_id = j.id AND l.source = ${p.add(f.src)} AND l.gone_at IS NULL AND NOT l.source_closed)`);
+  if (f.closes) c.push(`j.closes_at <= ${TODAY} + ${p.add(f.closes)}::int`);
   if (f.q) {
     const like = p.add(`%${f.q}%`);
     c.push(`(j.title ILIKE ${like} OR j.company ILIKE ${like} OR array_to_string(j.locations, ' ') ILIKE ${like})`);
@@ -125,6 +131,7 @@ function where(f: JobFilters, p: Params, since: string, opts: { ignoreStage?: bo
   if (f.fresh === "3" || f.fresh === "7") c.push(`NOT j.initial AND j.first_seen >= now() - ${p.add(`${f.fresh} days`)}::interval`);
   if (!opts.ignoreStage) {
     if (f.stage === "active") c.push(`a.stage IN ('interested','applied','interview','offer')`);
+    else if (f.stage === "todo") c.push(`COALESCE(a.stage, 'new') IN ('new','interested')`);
     else if (f.stage !== "all") c.push(`COALESCE(a.stage, 'new') = ${p.add(f.stage)}`);
   }
   if (!f.hidden) c.push(NOT_HIDDEN);
@@ -181,7 +188,7 @@ export async function trackerCounts() {
   const rows = await q<{ source: string; open: number; fresh: number }>(
     `SELECT l.source, COUNT(DISTINCT j.id)::int AS open,
             COUNT(DISTINCT j.id) FILTER (WHERE NOT j.initial AND j.first_seen >= $1)::int AS fresh
-     ${BASE} JOIN listings l ON l.job_id = j.id
+     ${BASE} JOIN listings l ON l.job_id = j.id AND l.gone_at IS NULL AND NOT l.source_closed
      WHERE ${OPEN} AND ${NOT_HIDDEN} GROUP BY l.source`,
     [since],
   );
@@ -240,12 +247,12 @@ export async function todayData() {
   const since = await newSince();
   const [closing, followUps, fresh, counts] = await Promise.all([
     q<JobRow>(
-      `${select("$1")} ${BASE} WHERE ${OPEN} AND j.closes_at <= CURRENT_DATE + 10 AND COALESCE(a.stage,'new') IN ('new','interested')
+      `${select("$1")} ${BASE} WHERE ${OPEN} AND j.closes_at <= ${TODAY} + 10 AND COALESCE(a.stage,'new') IN ('new','interested')
        AND ${NOT_HIDDEN} ORDER BY j.closes_at ASC, lower(j.company) LIMIT 15`,
       [since],
     ),
     q<JobRow>(
-      `${select("$1")} ${BASE} WHERE a.follow_up IS NOT NULL AND a.follow_up <= CURRENT_DATE + 7
+      `${select("$1")} ${BASE} WHERE a.follow_up IS NOT NULL AND a.follow_up <= ${TODAY} + 7
        AND a.stage NOT IN ('rejected','discarded','offer') ORDER BY a.follow_up ASC LIMIT 20`,
       [since],
     ),
@@ -258,7 +265,7 @@ export async function todayData() {
     q<{ fresh: number; closing7: number; active: number; interviews: number }>(
       `SELECT
         (SELECT COUNT(*)::int ${BASE} WHERE NOT j.initial AND j.first_seen >= $1 AND ${OPEN} AND ${NOT_HIDDEN}) AS fresh,
-        (SELECT COUNT(*)::int ${BASE} WHERE ${OPEN} AND j.closes_at <= CURRENT_DATE + 7 AND COALESCE(a.stage,'new') IN ('new','interested') AND ${NOT_HIDDEN}) AS closing7,
+        (SELECT COUNT(*)::int ${BASE} WHERE ${OPEN} AND j.closes_at <= ${TODAY} + 7 AND COALESCE(a.stage,'new') IN ('new','interested') AND ${NOT_HIDDEN}) AS closing7,
         (SELECT COUNT(*)::int FROM applications WHERE stage IN ('applied','interview','offer')) AS active,
         (SELECT COUNT(*)::int FROM applications WHERE stage = 'interview') AS interviews`,
       [since],
@@ -292,8 +299,9 @@ export async function applicationStats() {
        FROM applications a LEFT JOIN ev ON ev.job_id = a.job_id WHERE ${SENT}`,
     ),
     q<{ week: string; n: number }>(
-      `SELECT to_char(date_trunc('week', a.applied_at), 'YYYY-MM-DD') AS week, COUNT(*)::int AS n
-       FROM applications a WHERE a.applied_at >= date_trunc('week', now()) - interval '7 weeks' GROUP BY 1 ORDER BY 1`,
+      `SELECT to_char(date_trunc('week', a.applied_at AT TIME ZONE 'Europe/Zurich'), 'YYYY-MM-DD') AS week, COUNT(*)::int AS n
+       FROM applications a WHERE (a.applied_at AT TIME ZONE 'Europe/Zurich') >= date_trunc('week', now() AT TIME ZONE 'Europe/Zurich') - interval '7 weeks'
+       GROUP BY 1 ORDER BY 1`,
     ),
     q<{ category: string; sent: number; interviews: number }>(
       `WITH ${EV}

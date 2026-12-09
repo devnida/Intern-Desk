@@ -146,10 +146,16 @@ export function fmtDateTime(v: string | null | undefined) {
   return Number.isNaN(d.getTime()) ? v : dtfTime.format(d);
 }
 
+const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" });
+/** Today's date in Zurich as YYYY-MM-DD (not UTC). */
+export function zurichToday() {
+  return ymd.format(new Date());
+}
+
 export function daysFromToday(v: string | null | undefined): number | null {
   if (!v) return null;
   const d = toDate(v.slice(0, 10)).getTime();
-  const today = toDate(new Date().toISOString().slice(0, 10)).getTime();
+  const today = toDate(zurichToday()).getTime();
   return Math.round((d - today) / 86400000);
 }
 

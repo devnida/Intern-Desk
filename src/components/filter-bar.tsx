@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Search, Globe2, Tag as TagIcon, Shapes, Radio, Sparkles, CircleDot, X } from "lucide-react";
 import { StartPicker } from "./start-picker";
 import { CATEGORIES, JOB_TYPES, SOURCES, SOURCE_META } from "@/lib/meta";
@@ -43,35 +43,54 @@ function Select({
   );
 }
 
-const FILTER_KEYS = ["q", "src", "cat", "type", "country", "start", "status", "fresh", "hidden", "stage"];
+const FILTER_KEYS = ["q", "src", "cat", "type", "country", "start", "status", "fresh", "hidden", "stage", "closes"];
 
 export function FilterBar({ countries, starts }: { countries: { country: string; n: number }[]; starts: { key: string; n: number }[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
   const [pending, start] = useTransition();
-  const [q, setQ] = useState(sp.get("q") ?? "");
+  const urlQ = sp.get("q") ?? "";
+  const [q, setQ] = useState(urlQ);
+  // follow the URL when it changes from elsewhere (sidebar links, back button, reset)
+  const [prevUrlQ, setPrevUrlQ] = useState(urlQ);
+  if (prevUrlQ !== urlQ) {
+    setPrevUrlQ(urlQ);
+    setQ(urlQ);
+  }
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  /** Always start from the live URL, never from a params snapshot captured by a timer. */
   const update = (name: string, v: string) => {
-    const next = new URLSearchParams(sp.toString());
+    const next = new URLSearchParams(window.location.search);
     if (v) next.set(name, v);
     else next.delete(name);
     next.delete("page");
     start(() => router.replace(`${pathname}?${next.toString()}`, { scroll: false }));
   };
 
-  useEffect(() => {
-    if ((sp.get("q") ?? "") === q) return;
-    const t = setTimeout(() => update("q", q.trim()), 350);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
+  // debounce only what the user types
+  const onType = (v: string) => {
+    setQ(v);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      const live = new URLSearchParams(window.location.search).get("q") ?? "";
+      if (live !== v.trim()) update("q", v.trim());
+    }, 350);
+  };
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
 
   const active = FILTER_KEYS.some((k) => sp.get(k));
   const reset = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
     setQ("");
+    const live = new URLSearchParams(window.location.search);
     const next = new URLSearchParams();
-    for (const k of ["sort", "dir"]) if (sp.get(k)) next.set(k, sp.get(k)!);
+    for (const k of ["sort", "dir"]) if (live.get(k)) next.set(k, live.get(k)!);
     start(() => router.replace(`${pathname}?${next.toString()}`, { scroll: false }));
   };
 
@@ -82,7 +101,7 @@ export function FilterBar({ countries, starts }: { countries: { country: string;
         <Search className="pointer-events-none absolute left-2.5 size-4 text-muted" strokeWidth={1.7} />
         <input
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => onType(e.target.value)}
           placeholder="Search role, company, city"
           className="h-10 w-full rounded-lg border border-line pr-3 pl-8 text-[13px] outline-none hover:border-gray-bd focus:border-accent"
         />

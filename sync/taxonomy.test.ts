@@ -85,3 +85,38 @@ test("start period from titles", async () => {
   const kept = fillStart({ title: "x Q2 2027", jobType: "Off-cycle", startPeriod: "Q1 2027", startMonth: "2027-01", opensAt: null });
   assert.equal(kept.startPeriod, "Q1 2027");
 });
+
+test("review fixes", async () => {
+  const t = await import("./taxonomy");
+  const { trakviaJobType } = await import("./sources/trakvia");
+  // companies
+  assert.equal(t.companyKey("Rothschild & Co."), t.companyKey("Rothschild"));
+  assert.equal(t.companyKey("Moelis & Company"), t.companyKey("Moelis & Co"));
+  assert.equal(t.companyKey("The Carlyle Group"), "carlyle");
+  assert.equal(t.companyKey("JPMorganChase"), t.companyKey("J.P. Morgan"));
+  assert.equal(t.companyKey("Société Générale S.A."), "societe generale");
+  assert.equal(t.companyKey("Großbank AG"), "grossbank");
+  assert.notEqual(t.companyKey("Partners Group"), "");
+  // dates
+  assert.equal(t.isoDate("2026-02-30"), null);
+  assert.equal(t.isoDate("2026-02-28T00:00:00Z"), "2026-02-28");
+  const now = new Date("2026-12-10T00:00:00Z");
+  assert.equal(t.saneDates("2026-12-01", "2126-12-03", now).closesAt, null);
+  assert.equal(t.saneDates("2026-12-01", "2026-11-30", now).closesAt, null);
+  assert.equal(t.saneDates("2026-12-01", "2027-02-01", now).closesAt, "2027-02-01");
+  // text
+  assert.equal(t.jobTypeFromTitle("International Tax Trainee", "Other"), "Graduate");
+  assert.equal(t.jobTypeFromTitle("Global Graduate Programme - Internal Audit", "Other"), "Graduate");
+  assert.equal(t.categoryFromText("Intern - UK Debt Capital Markets"), "Investment Banking");
+  assert.equal(t.categoryFromText("Intern Private Markets Investment Specialists"), "Private Equity");
+  assert.notEqual(t.categoryFromText("IT Infrastructure Intern"), "Real Assets");
+  assert.equal(t.startFromTitle("Off-cycle Intern Jan-Jun 2027").label, "Jan–Jun 2027");
+  assert.equal(t.startFromTitle("Internship January – March 2027").label, "Jan–Mar 2027");
+  assert.equal(t.parseStartLabel("Spring 2027").month, "2027-03");
+  assert.equal(t.parseStartLabel("Autumn 2027").label, "Autumn 2027");
+  assert.equal(t.parseStartLabel("flexible").label, null);
+  // Trakvia permanent roles
+  assert.equal(trakviaJobType("off_cycle", "Financial Audit Intern", "Ingénieur Audit Financier SFE - Rouen F/H"), "Graduate");
+  assert.equal(trakviaJobType("off_cycle", "Audit Intern", "Stage Audit Financier - Paris F/H"), "Off-cycle");
+  assert.equal(trakviaJobType("off_cycle", "M&A Intern", "Investment Banking Internship - Paris"), "Off-cycle");
+});

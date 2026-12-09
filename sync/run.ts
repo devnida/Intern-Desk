@@ -40,9 +40,20 @@ async function main() {
 
   const db = connect();
   await migrate(db);
-  const syncStart = new Date();
+  // one sync at a time (a local run overlapping the GitHub Action would race on inserts)
+  const lock = await db.connect();
+  const got = await lock.query<{ ok: boolean }>(`SELECT pg_try_advisory_lock(424242) AS ok`);
+  if (!got.rows[0].ok) {
+    console.error("another sync is running, exiting");
+    lock.release();
+    await db.end();
+    process.exit(1);
+  }
+  const full = picked.length === 0;
+  // DB clock, not this machine's: "new" roles are compared with first_seen written by the DB
+  const syncStart = (await db.query<{ now: string }>(`SELECT now()::text AS now`)).rows[0].now;
   await db.query(`INSERT INTO kv (key, value) VALUES ('sync_started', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [
-    syncStart.toISOString(),
+    syncStart,
   ]);
   let failures = 0;
   for (const s of sources) {
@@ -53,6 +64,15 @@ async function main() {
       const r = await s.fetch();
       r.listings.forEach(fillStart);
       if (r.listings.length === 0) throw new Error("0 roles returned: refusing to treat everything as closed");
+      // a read much shorter than the last complete one is not trusted to close roles
+      const prev = await db.query<{ fetched: number }>(
+        `SELECT fetched FROM sync_runs WHERE source = $1 AND ok AND complete ORDER BY id DESC LIMIT 1`,
+        [s.id],
+      );
+      if (r.complete && prev.rows[0] && r.listings.length < prev.rows[0].fetched * 0.7) {
+        r.complete = false;
+        r.info = `${r.info ? `${r.info}, ` : ""}only ${r.listings.length} vs ${prev.rows[0].fetched} last time: closed detection skipped`;
+      }
       const res = await storeSource(db, s.id, r.listings, r.companies, r.complete, started);
       await db.query(
         `UPDATE sync_runs SET finished_at = now(), ok = true, complete = $2, fetched = $3, new_jobs = $4, gone = $5, info = $6 WHERE id = $1`,
@@ -67,12 +87,19 @@ async function main() {
     }
   }
   await refreshJobState(db);
-  await db.query(`INSERT INTO kv (key, value) VALUES ('sync_finished', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [
-    new Date().toISOString(),
-  ]);
+  await db.query(`INSERT INTO kv (key, value) VALUES ('sync_finished', now()::text) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
+  // roles first seen since the start of the last *full* sync are "new" (partial/manual runs don't reset it)
+  if (full && failures < sources.length) {
+    await db.query(`INSERT INTO kv (key, value) VALUES ('new_since', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [syncStart]);
+  }
+  await lock.query(`SELECT pg_advisory_unlock(424242)`);
+  lock.release();
   await db.end();
-  // fail the GitHub Action only if every tracker failed
-  if (failures === sources.length) process.exit(1);
+  // red GitHub Action (and an email) as soon as one tracker fails; the others are stored anyway
+  if (failures > 0) {
+    console.log(`::error::${failures} of ${sources.length} trackers failed (see Sync status in the app)`);
+    process.exit(1);
+  }
 }
 
 await main();

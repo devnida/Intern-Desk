@@ -42,7 +42,7 @@ test("store: new, dedup across trackers, closed detection", { skip: !url }, asyn
     const start = new Date();
     await db.query(`INSERT INTO sync_runs (source, started_at, ok) VALUES ($1, $2, false)`, [source, start]);
     const r = await storeSource(db, source, ls, [], complete, start);
-    await db.query(`UPDATE sync_runs SET ok = true WHERE source = $1`, [source]);
+    await db.query(`UPDATE sync_runs SET ok = true, complete = $2 WHERE source = $1 AND NOT ok`, [source, complete]);
     await refreshJobState(db);
     return r;
   };
@@ -62,9 +62,13 @@ test("store: new, dedup across trackers, closed detection", { skip: !url }, asyn
   assert.equal(merged.apply_url, "https://acme.example/jobs/1", "Trackr link wins over Emergers");
   assert.deepEqual(merged.locations, ["Frankfurt"]);
 
-  // day 2: a new role appears, "b" disappears from Trackr
+  // day 2: a new role appears, "b" disappears from Trackr: one miss is not enough to close it
   r = await run("trackr_de", [L({}), L({ extId: "c", title: "ECM Intern" })]);
   assert.equal(r.newJobs, 1);
+  assert.equal(r.gone, 0);
+  assert.equal((await db.query(`SELECT closed_at FROM jobs WHERE title = 'PE Intern'`)).rows[0].closed_at, null);
+  // day 3: still missing -> gone
+  r = await run("trackr_de", [L({}), L({ extId: "c", title: "ECM Intern" })]);
   assert.equal(r.gone, 1);
   const c = (await db.query(`SELECT initial FROM jobs WHERE title = 'ECM Intern'`)).rows[0];
   assert.equal(c.initial, false, "found after the first sync -> shown as new");
@@ -87,6 +91,17 @@ test("store: new, dedup across trackers, closed detection", { skip: !url }, asyn
   // same tracker, two roles with identical title/company/country -> kept apart
   await run("trackr_de", [L({}), L({ extId: "b", title: "PE Intern" }), L({ extId: "c", title: "ECM Intern" }), L({ extId: "d", title: "ECM Intern" })]);
   assert.equal((await db.query(`SELECT count(*)::int n FROM jobs WHERE title = 'ECM Intern'`)).rows[0].n, 2);
+
+  // Emergers IB and PE (same priority) listing the same role don't overwrite each other back and forth
+  await run("emergers_ib", [L({ source: "emergers_ib", extId: "x1", title: "Tie Intern", category: "Investment Banking" })]);
+  await run("emergers_pe", [L({ source: "emergers_pe", extId: "x2", title: "Tie Intern", category: "Private Equity" })]);
+  await run("emergers_ib", [L({ source: "emergers_ib", extId: "x1", title: "Tie Intern", category: "Investment Banking" })]);
+  await run("emergers_pe", [L({ source: "emergers_pe", extId: "x2", title: "Tie Intern", category: "Private Equity" })]);
+  assert.equal((await db.query(`SELECT category FROM jobs WHERE title = 'Tie Intern'`)).rows[0].category, "Investment Banking");
+
+  // Trakvia rewrites titles: it merges on the original posting title
+  await run("trakvia", [L({ source: "trakvia", extId: "t1", title: "M&A Intern – Q1 2027", titleHint: "M&A Intern", company: "Acme Capital" })]);
+  assert.equal((await db.query(`SELECT count(*)::int n FROM listings l JOIN jobs j ON j.id = l.job_id WHERE j.title = 'M&A Intern'`)).rows[0].n, 3);
 
   await db.end();
 });

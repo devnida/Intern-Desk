@@ -1,5 +1,6 @@
 import "server-only";
 import pg from "pg";
+import { attachDatabasePool } from "@vercel/functions";
 
 // keep dates as strings (like the JSON the UI expects), not JS Date objects
 pg.types.setTypeParser(1082, (v: string) => v); // date -> "2027-01-15"
@@ -22,8 +23,11 @@ function getPool() {
       connectionString: url,
       max: 5,
       idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000,
       ssl: local ? false : { rejectUnauthorized: true },
     });
+    // on Vercel: release idle clients before the function instance is suspended
+    attachDatabasePool(pool);
   }
   return pool;
 }

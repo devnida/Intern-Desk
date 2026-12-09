@@ -23,7 +23,8 @@ function summary(sel: string[]) {
   const years = new Set(sel.map((k) => k.match(/\d{4}/)?.[0] ?? ""));
   if (years.size === 1 && !years.has("")) {
     const y = [...years][0];
-    return `${sel.map((k) => startBucketLabel(k).replace(` ${y}`, "").replace(" (no month)", "")).join(" · ")} ${y}`;
+    const short = (k: string) => (k.startsWith("year-") ? "Year only" : startBucketLabel(k).replace(` ${y}`, ""));
+    return `${sel.map(short).join(" · ")} ${y}`;
   }
   return `${sel.length} periods`;
 }
@@ -42,10 +43,18 @@ export function StartPicker({
     top: number;
     left: number;
     width: number;
+    maxHeight: number;
   } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  // local copy so quick successive clicks build on each other before the URL catches up
+  const [sel, setSel] = useState(value);
+  const [prevValue, setPrevValue] = useState(value);
+  if (prevValue.join() !== value.join()) {
+    setPrevValue(value);
+    setSel(value);
+  }
 
   // fixed position computed from the button, kept inside the viewport (the page panels clip overflow)
   const place = () => {
@@ -54,7 +63,7 @@ export function StartPicker({
     const vw = window.innerWidth;
     const width = Math.min(560, vw - 24);
     const left = Math.max(12, Math.min(r.left, vw - width - 12));
-    setPos({ top: r.bottom + 4, left, width });
+    setPos({ top: r.bottom + 4, left, width, maxHeight: Math.max(200, window.innerHeight - r.bottom - 16) });
   };
 
   useEffect(() => {
@@ -78,14 +87,15 @@ export function StartPicker({
   }, [open]);
 
   const count = Object.fromEntries(options.map((o) => [o.key, o.n]));
+  // years with open roles, plus any year already selected (e.g. from a shared URL)
   const years = [
     ...new Set(
-      options
-        .map((o) => o.key.match(/\d{4}/)?.[0])
+      [...options.map((o) => o.key), ...sel]
+        .map((k) => k.match(/\d{4}/)?.[0])
         .filter((y): y is string => !!y),
     ),
   ].sort();
-  const selected = new Set(value);
+  const selected = new Set(sel);
   const toggle = (k: string) => {
     const next = new Set(selected);
     if (next.has(k)) next.delete(k);
@@ -96,7 +106,9 @@ export function StartPicker({
       ...years.flatMap((y) => ROW.map((r) => r.key(y))),
       "unknown",
     ];
-    onChange(order.filter((o) => next.has(o)));
+    const list = order.filter((o) => next.has(o));
+    setSel(list);
+    onChange(list);
   };
 
   const chip = (k: string, label: string) => {
@@ -136,14 +148,14 @@ export function StartPicker({
         }}
         aria-expanded={open}
         className={`flex h-10 max-w-[240px] items-center gap-2 rounded-lg border bg-panel pr-7 pl-2.5 text-[13px] outline-none hover:border-gray-bd focus-visible:border-accent ${
-          value.length ? "border-ink/40 font-medium" : "border-line"
+          sel.length ? "border-ink/40 font-medium" : "border-line"
         }`}
       >
         <CalendarClock
           className="size-4 shrink-0 text-muted"
           strokeWidth={1.7}
         />
-        <span className="truncate">{summary(value)}</span>
+        <span className="truncate">{summary(sel)}</span>
         <span className="pointer-events-none absolute right-2.5 text-xs text-muted">
           ▾
         </span>
@@ -153,15 +165,18 @@ export function StartPicker({
         createPortal(
           <div
             ref={panel}
-            style={{ top: pos.top, left: pos.left, width: pos.width }}
-            className="fixed z-50 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-xl border border-line bg-panel p-3 shadow-lg"
+            style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }}
+            className="fixed z-50 overflow-y-auto rounded-xl border border-line bg-panel p-3 shadow-lg"
           >
             <div className="mb-2 flex items-center justify-between">
               <p className="text-xs font-semibold">When does it start?</p>
-              {value.length > 0 && (
+              {sel.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => onChange([])}
+                  onClick={() => {
+                    setSel([]);
+                    onChange([]);
+                  }}
                   className="flex items-center gap-1 text-xs text-muted hover:text-ink"
                 >
                   <X className="size-3" /> Clear
@@ -176,9 +191,9 @@ export function StartPicker({
               {years.map((y) => (
                 <div
                   key={y}
-                  className="grid grid-cols-[38px_repeat(7,minmax(0,1fr))] items-center gap-1"
+                  className="grid grid-cols-4 items-center gap-1 sm:grid-cols-[38px_repeat(7,minmax(0,1fr))]"
                 >
-                  <span className="text-xs font-semibold text-muted">{y}</span>
+                  <span className="col-span-4 text-xs font-semibold text-muted sm:col-span-1">{y}</span>
                   {ROW.map((r) => chip(r.key(y), r.label))}
                 </div>
               ))}

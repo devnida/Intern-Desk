@@ -6,15 +6,33 @@ export function stripAccents(s: string) {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
 
-const LEGAL = /\b(ag|gmbh|se|plc|llp|lp|llc|inc|ltd|limited|sa|s\.a\.|sas|nv|bv|kg|co\.? kg|& co\.?|mbh|holding|holdings)\b/g;
+const LEGAL = /\b(ag|gmbh|se|plc|llp|lp|llc|inc|ltd|limited|sa|s a|sas|nv|bv|kg|co kg|co|company|mbh|holding|holdings|group|international|the)\b/g;
 
-/** "Rödl & Partner GmbH" -> "rodl partner" */
+/** Known names for the same employer across trackers (after normalisation). */
+const ALIASES: Record<string, string> = {
+  jpmorganchase: "jp morgan",
+  "jpmorgan chase": "jp morgan",
+  jpmorgan: "jp morgan",
+  "jp morgan chase": "jp morgan",
+  "robert w baird": "baird",
+  consuspartner: "consus partner",
+  clubfunding: "clubfunding",
+  "triton partners": "triton",
+  "astorg partners": "astorg",
+  "drake star partners": "drake star",
+  "interpath advisory": "interpath",
+  "rsm uk": "rsm",
+};
+
+/** "Rödl & Partner GmbH" -> "rodl partner"; "Rothschild & Co." -> "rothschild"; "The Carlyle Group" -> "carlyle" */
 export function companyKey(name: string) {
-  return stripAccents(name.toLowerCase())
-    .replace(/&/g, " ")
-    .replace(LEGAL, " ")
+  const k = stripAccents(name.toLowerCase().replace(/ß/g, "ss"))
     .replace(/[^a-z0-9]+/g, " ")
+    .replace(LEGAL, " ")
+    .replace(/\s+/g, " ")
     .trim();
+  const flat = k.replace(/\s/g, "");
+  return ALIASES[k] ?? ALIASES[flat] ?? k;
 }
 
 export function titleKey(title: string) {
@@ -93,6 +111,11 @@ const CITY_COUNTRY: Record<string, string> = {
   edinburgh: "United Kingdom",
   manchester: "United Kingdom",
   dublin: "Ireland",
+  brighton: "United Kingdom",
+  cologne: "Germany",
+  glattbrugg: "Switzerland",
+  lorient: "France",
+  "montigny-le-bretonneux": "France",
 };
 
 const COUNTRY_ALIASES: Record<string, string> = {
@@ -194,11 +217,11 @@ export function uniq<T>(xs: (T | null | undefined)[]): T[] {
 
 const KEYWORDS: [RegExp, Category][] = [
   [/venture|\bvc\b/i, "Venture Capital"],
-  [/private equity|buyout|\bpe\b/i, "Private Equity"],
+  [/private equity|private markets|buyout|\bpe\b/i, "Private Equity"],
   [/private (credit|debt)|direct lending|leveraged loan/i, "Private Credit"],
-  [/real estate|infrastructure|immobilien/i, "Real Assets"],
-  [/investment bank|\bm&a\b|mergers|\becm\b|\bdcm\b|lev ?fin|leveraged finance|restructuring|corporate finance advisory|coverage|fig\b/i, "Investment Banking"],
-  [/sales (&|and) trading|\btrading\b|markets|structuring|\bsales\b.*(desk|equit|fixed)/i, "Sales & Trading"],
+  [/real estate|immobilien|(?<!\bit )(?<!technology )infrastructure(?! (engineer|systems|developer|analyst - it))/i, "Real Assets"],
+  [/investment bank|\bm&a\b|mergers|\becm\b|\bdcm\b|(debt|equity) capital markets|lev ?fin|leveraged finance|restructuring|corporate finance advisory|coverage|fig\b/i, "Investment Banking"],
+  [/sales (&|and) trading|\btrading\b|\btraders?\b|markets|structuring|\bsales\b.*(desk|equit|fixed)/i, "Sales & Trading"],
   [/quant|hedge fund|systematic/i, "Hedge Funds & Quant"],
   [/equity research|\bresearch\b/i, "Research"],
   [/asset management|portfolio management|fund management|investment strategy/i, "Asset Management"],
@@ -219,7 +242,18 @@ export function categoryFromText(text: string): Category | null {
 }
 
 /** Trackr divisions look like "Finance|Private Markets|Private Equity". */
-export function trackrCategory(divisions: string[], title: string): { category: Category; sub: string | null } {
+const TRACKR_CATS: [RegExp, Category][] = [
+  [/trading and quant/i, "Hedge Funds & Quant"],
+  [/pensions and insurance/i, "Insurance"],
+  [/accounting and audit|big 4/i, "Audit, Tax & Accounting"],
+  [/real estate/i, "Real Assets"],
+  [/asset management/i, "Asset Management"],
+  [/consulting/i, "Consulting"],
+  [/bulge bracket|elite boutique|middle market/i, "Investment Banking"],
+  [/buy-side/i, "Private Equity"],
+];
+
+export function trackrCategory(divisions: string[], title: string, cats: string[] = []): { category: Category; sub: string | null } {
   for (const d of divisions) {
     const [, l2 = "", l3 = ""] = d.split("|");
     const sub = l3 || null;
@@ -257,7 +291,10 @@ export function trackrCategory(divisions: string[], title: string): { category: 
         break;
     }
   }
-  return { category: categoryFromText(title) ?? "Other", sub: null };
+  const fromText = categoryFromText(title);
+  if (fromText) return { category: fromText, sub: null };
+  for (const [re, cat] of TRACKR_CATS) if (cats.some((c) => re.test(c))) return { category: cat, sub: null };
+  return { category: "Other", sub: null };
 }
 
 const TRAKVIA_BRANCHE: Record<string, Category> = {
@@ -298,7 +335,7 @@ export function jobTypeFromTitle(title: string, fallback: JobType = "Internship"
   if (/spring (week|insight)|insight (week|day|programme|program)/.test(t)) return "Spring week";
   if (/summer/.test(t)) return "Summer";
   if (/off[- ]?cycle|seasonal|\bq[1-4]\b|\bh[12]\b|praktik|placement/.test(t)) return "Off-cycle";
-  if (/intern/.test(t)) return "Internship";
+  if (/\bintern(ship)?s?\b|praktikum|stagiaire|\bstage\b|pr[aá]cticas|tirocinio/.test(t)) return "Internship";
   if (/graduate|analyst|associate|trainee|einstieg|junior/.test(t)) return "Graduate";
   return fallback;
 }
@@ -345,6 +382,18 @@ export function parseStartLabel(raw: string | null | undefined, now = new Date()
   }
   m = s.match(/summer\s*(\d{4})/i);
   if (m) return { label: `Summer ${m[1]}`, month: `${m[1]}-06` };
+  m = s.match(/(spring|autumn|fall|winter)\s*(\d{4})/i);
+  if (m) {
+    const season = m[1].toLowerCase() === "fall" ? "autumn" : m[1].toLowerCase();
+    const mo = { spring: "03", autumn: "09", winter: "12" }[season as "spring" | "autumn" | "winter"];
+    return { label: `${season[0].toUpperCase()}${season.slice(1)} ${m[2]}`, month: `${m[2]}-${mo}` };
+  }
+  if (/^(flexible|flexibel|asap|-|tbd|n\/a)$/i.test(s)) return { label: null, month: null };
+  m = s.match(/^([A-Za-z]{3,9})\.?\s+(\d{4})$/);
+  if (m) {
+    const hit = MONTH_WORDS.find(([re]) => re.test(m![1]));
+    if (hit) return { label: `${MONTHS[hit[1] - 1]} ${m[2]}`, month: `${m[2]}-${String(hit[1]).padStart(2, "0")}` };
+  }
   m = s.match(/^(\d{4})-(\d{2})$/);
   if (m) return { label: `${MONTHS[Number(m[2]) - 1]} ${m[1]}`, month: s };
   m = s.match(/^(\d{4})$/);
@@ -383,7 +432,18 @@ export function formatMonths(months: string[]): StartPeriod {
 export function isoDate(v: unknown): string | null {
   if (typeof v !== "string" || !v) return null;
   const m = v.match(/^(\d{4}-\d{2}-\d{2})/);
-  return m ? m[1] : null;
+  if (!m) return null;
+  // reject impossible dates like 2026-02-30 (Postgres would fail the whole batch)
+  const d = new Date(`${m[1]}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === m[1] ? m[1] : null;
+}
+
+/** Drop closing dates that can't be real: before opening, or more than ~18 months away (2126, 2099…). */
+export function saneDates(opensAt: string | null, closesAt: string | null, now = new Date()) {
+  const limit = new Date(now.getTime() + 550 * 86400000).toISOString().slice(0, 10);
+  let closes = closesAt;
+  if (closes && (closes > limit || (opensAt && closes < opensAt))) closes = null;
+  return { opensAt, closesAt: closes };
 }
 
 // ------------------------------------------------- start period inference
@@ -436,6 +496,15 @@ export function startFromTitle(text: string, jobType?: string): StartPeriod {
   // a month name right before the year ("ab Februar 2027", "January 2027"), or anywhere in
   // pipe-separated programme titles ("2027 | EMEA | Frankfurt | ... | Seasonal/Off Cycle Internship, Jan - March")
   if (year) {
+    // "Jan-Jun 2027", "January – March 2027": the range starts with the first month
+    for (const [re1, m1] of MONTH_WORDS) {
+      for (const [re2, m2] of MONTH_WORDS) {
+        if (m2 <= m1) continue;
+        if (new RegExp(`${re1.source}\\.?\\s*(?:-|–|to|bis|until)\\s*${re2.source}\\.?[\\s,/-]{0,3}${year}`, "i").test(t)) {
+          return { label: `${MONTHS[m1 - 1]}–${MONTHS[m2 - 1]} ${year}`, month: ym(Number(year), m1) };
+        }
+      }
+    }
     const piped = (t.match(/\|/g) ?? []).length >= 2;
     const found: number[] = [];
     for (const [re, mo] of MONTH_WORDS) {

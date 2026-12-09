@@ -31,8 +31,16 @@ type JobRec = {
   dirty?: boolean;
 };
 
-export function baseKey(l: Pick<Listing, "company" | "title" | "countries">) {
-  return `${companyKey(l.company)}|${titleKey(l.title)}|${(l.countries[0] ?? "").toLowerCase()}`;
+/**
+ * Dedup key: company + title + first country. Trakvia rewrites titles ("Investment Intern – Q1 2027"),
+ * so its original posting title (titleHint) is used: that is what the other trackers show.
+ * A company that normalises to nothing can't be matched safely: the role keeps its own key.
+ */
+export function baseKey(l: Pick<Listing, "company" | "title" | "countries" | "source" | "extId" | "titleHint">) {
+  const c = companyKey(l.company);
+  if (!c) return `${l.source}:${l.extId}`;
+  const t = l.source === "trakvia" && l.titleHint ? l.titleHint : l.title;
+  return `${c}|${titleKey(t)}|${(l.countries[0] ?? "").toLowerCase()}`;
 }
 
 const chunk = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
@@ -96,7 +104,7 @@ function pickStart(job: JobRec, l: Listing, better: boolean) {
 }
 
 function applyListing(job: JobRec, l: Listing, companyId: number | null): JobRec {
-  const better = PRIORITY[l.source] <= PRIORITY[job.primary_source];
+  const better = l.source === job.primary_source || PRIORITY[l.source] < PRIORITY[job.primary_source];
   const pick = <T>(mine: T | null, theirs: T | null) => (better ? (theirs ?? mine) : (mine ?? theirs));
   const next: JobRec = {
     ...job,
@@ -130,7 +138,7 @@ export async function storeSource(
   runStart: Date,
 ): Promise<StoreResult> {
   // first successful run of a tracker = initial import, its roles are not "new"
-  const prevOk = await db.query(`SELECT 1 FROM sync_runs WHERE source = $1 AND ok LIMIT 1`, [source]);
+  const prevOk = await db.query(`SELECT 1 FROM sync_runs WHERE source = $1 AND ok AND complete LIMIT 1`, [source]);
   const initial = prevOk.rowCount === 0;
 
   const companyIds = await upsertCompanies(db, source, [...companies, ...listings.map((l) => l.company_info ?? { name: l.company })]);
@@ -234,7 +242,7 @@ export async function storeSource(
        SELECT dedup_key, primary_source, company_id, company, title, locations, countries, category, subcategory,
          job_type, start_period, start_month, start_estimated, opens_at, closes_at, rolling, apply_url, requirements, note, initial
        FROM json_to_recordset($1::json) AS r(${cols})
-       ON CONFLICT (dedup_key) DO NOTHING
+       ON CONFLICT (dedup_key) DO UPDATE SET dedup_key = EXCLUDED.dedup_key
        RETURNING id, dedup_key`,
       [JSON.stringify(part.map(plain))],
     );
@@ -277,14 +285,22 @@ export async function storeSource(
     );
   }
 
+  // A listing missing from a complete read gets a strike; it's "gone" after 2 consecutive misses
+  // (a single miss is often just the list shifting while we page through it). Membership, not clocks.
   let gone = 0;
   if (complete) {
+    const seenIds = [...unique.keys()];
+    await db.query(`UPDATE listings SET misses = 0 WHERE source = $1 AND ext_id = ANY($2::text[]) AND misses <> 0`, [source, seenIds]);
     const res = await db.query(
-      `UPDATE listings SET gone_at = now() WHERE source = $1 AND gone_at IS NULL AND last_seen < $2`,
-      [source, runStart],
+      `UPDATE listings SET misses = misses + 1,
+         gone_at = CASE WHEN misses + 1 >= 2 THEN COALESCE(gone_at, now()) ELSE gone_at END
+       WHERE source = $1 AND gone_at IS NULL AND NOT (ext_id = ANY($2::text[]))
+       RETURNING gone_at`,
+      [source, seenIds],
     );
-    gone = res.rowCount ?? 0;
+    gone = res.rows.filter((r) => r.gone_at).length;
   }
+  void runStart;
 
   return { fetched: lrows.length, newJobs: toInsert.length, gone };
 }

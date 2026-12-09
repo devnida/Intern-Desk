@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS listings (
 );
 CREATE INDEX IF NOT EXISTS listings_job ON listings (job_id);
 CREATE INDEX IF NOT EXISTS listings_source ON listings (source);
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS misses int NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS applications (
   job_id      int PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
@@ -108,6 +109,12 @@ CREATE TABLE IF NOT EXISTS sync_runs (
   error        text
 );
 CREATE INDEX IF NOT EXISTS sync_runs_source ON sync_runs (source, id DESC);
+
+CREATE TABLE IF NOT EXISTS login_failures (
+  ip  text NOT NULL,
+  at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS login_failures_ip ON login_failures (ip, at);
 
 CREATE TABLE IF NOT EXISTS kv (
   key    text PRIMARY KEY,

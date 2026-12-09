@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
 import { MoreVertical, ExternalLink, FileText, Archive, Heart, Send, ChevronDown, EyeOff, Building2, ArrowUp, ArrowDown } from "lucide-react";
 import { bulkSetStage, hideCategory, hideCompany, setStage } from "@/app/actions";
@@ -43,68 +44,107 @@ export function StageSelect({ id, stage }: { id: number; stage: Stage }) {
   );
 }
 
+const MENU_W = 224;
+const MENU_H = 340;
+
 function RowMenu({ row }: { row: JobRow }) {
-  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const open = pos !== null;
   const [, start] = useTransition();
-  const ref = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const close = () => setPos(null);
+
+  // fixed menu in a portal: never clipped by the scrolling table or covered by dimmed rows
+  const toggle = () => {
+    if (open) return close();
+    const r = btn.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = window.innerHeight - r.bottom;
+    const top = below >= MENU_H + 8 || r.top < MENU_H ? r.bottom + 4 : r.top - MENU_H - 4;
+    setPos({ top: Math.max(8, top), left: Math.max(8, Math.min(r.right - MENU_W, window.innerWidth - MENU_W - 8)) });
+  };
+
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!btn.current?.contains(t) && !panel.current?.contains(t)) close();
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
   }, [open]);
+
   const run = (fn: () => Promise<void>) => {
-    setOpen(false);
+    close();
     start(fn);
   };
   const item = "flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-soft";
   return (
-    <div ref={ref} className="relative">
+    <>
       <button
+        ref={btn}
         aria-label="Actions"
+        aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
         className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-soft hover:text-ink"
       >
         <MoreVertical className="size-4" />
       </button>
-      {open && (
-        <div className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-xl border border-line bg-panel py-1 text-sm shadow-lg">
-          {row.apply_url && (
-            <a href={row.apply_url} target="_blank" rel="noreferrer" className={item}>
-              <ExternalLink className="size-4 text-muted" /> Open posting
-            </a>
-          )}
-          <Link href={`/jobs/${row.id}`} className={item}>
-            <FileText className="size-4 text-muted" /> Details &amp; notes
-          </Link>
-          {row.company_id && (
-            <Link href={`/companies/${row.company_id}`} className={item}>
-              <Building2 className="size-4 text-muted" /> Company page
+      {pos &&
+        createPortal(
+          <div
+            ref={panel}
+            role="menu"
+            style={{ top: pos.top, left: pos.left, width: MENU_W }}
+            className="fixed z-50 overflow-hidden rounded-xl border border-line bg-panel py-1 text-sm shadow-lg"
+          >
+            {row.apply_url && (
+              <a href={row.apply_url} target="_blank" rel="noreferrer" onClick={close} className={item}>
+                <ExternalLink className="size-4 text-muted" /> Open posting
+              </a>
+            )}
+            <Link href={`/jobs/${row.id}`} onClick={close} className={item}>
+              <FileText className="size-4 text-muted" /> Details &amp; notes
             </Link>
-          )}
-          <div className="my-1 border-t border-line" />
-          <button onClick={() => run(() => setStage(row.id, "interested"))} className={item}>
-            <Heart className="size-4 text-muted" /> Interested
-          </button>
-          <button onClick={() => run(() => setStage(row.id, "applied"))} className={item}>
-            <Send className="size-4 text-muted" /> Applied
-          </button>
-          <button onClick={() => run(() => setStage(row.id, "discarded"))} className={item}>
-            <Archive className="size-4 text-muted" /> Discard
-          </button>
-          <div className="my-1 border-t border-line" />
-          {row.company_id && (
-            <button onClick={() => run(() => hideCompany(row.company_id!))} className={item}>
-              <EyeOff className="size-4 text-muted" /> Hide {row.company.length > 18 ? "company" : row.company}
+            {row.company_id && (
+              <Link href={`/companies/${row.company_id}`} onClick={close} className={item}>
+                <Building2 className="size-4 text-muted" /> Company page
+              </Link>
+            )}
+            <div className="my-1 border-t border-line" />
+            <button onClick={() => run(() => setStage(row.id, "interested"))} className={item}>
+              <Heart className="size-4 text-muted" /> Interested
             </button>
-          )}
-          <button onClick={() => run(() => hideCategory(row.category))} className={item}>
-            <EyeOff className="size-4 text-muted" /> Hide “{row.category}”
-          </button>
-        </div>
-      )}
-    </div>
+            <button onClick={() => run(() => setStage(row.id, "applied"))} className={item}>
+              <Send className="size-4 text-muted" /> Applied
+            </button>
+            <button onClick={() => run(() => setStage(row.id, "discarded"))} className={item}>
+              <Archive className="size-4 text-muted" /> Discard
+            </button>
+            <div className="my-1 border-t border-line" />
+            {row.company_id && (
+              <button onClick={() => run(() => hideCompany(row.company_id!))} className={item}>
+                <EyeOff className="size-4 shrink-0 text-muted" /> <span className="truncate">Hide {row.company}</span>
+              </button>
+            )}
+            <button onClick={() => run(() => hideCategory(row.category))} className={item}>
+              <EyeOff className="size-4 shrink-0 text-muted" /> <span className="truncate">Hide “{row.category}”</span>
+            </button>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
@@ -217,6 +257,9 @@ export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?
                 <input
                   type="checkbox"
                   aria-label="Select all"
+                  ref={(el) => {
+                    if (el) el.indeterminate = selected.size > 0 && !all;
+                  }}
                   checked={all}
                   onChange={() => setSelected(all ? new Set() : new Set(ids))}
                   className="size-4 rounded accent-ink"
@@ -224,9 +267,12 @@ export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?
               </th>
               <th className="border-r border-line px-3 py-3 font-medium whitespace-nowrap">
                 {sortable ? (
-                  <span className="flex gap-3">
-                    <SortLink label="Role" k="new" />
-                    <SortLink label="Company" k="company" />
+                  <span className="flex items-baseline gap-3">
+                    <span>Role</span>
+                    <span className="flex gap-2 text-xs font-normal">
+                      <SortLink label="newest" k="new" />
+                      <SortLink label="company A–Z" k="company" />
+                    </span>
                   </span>
                 ) : (
                   "Role"

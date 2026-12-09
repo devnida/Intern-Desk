@@ -7,7 +7,9 @@ import { STATUS_LABEL } from "@/components/ui";
 
 const esc = (v: unknown) => {
   const s = v === null || v === undefined ? "" : Array.isArray(v) ? v.join("; ") : String(v);
-  return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  // values come from third-party trackers: never let a spreadsheet run them as formulas
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /[",\n\r;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
 /** CSV of the roles matching the current /jobs filters (all pages). */

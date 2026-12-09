@@ -4,14 +4,15 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Mail, Globe } from "lucide-react";
 import { requireSession } from "@/lib/auth";
 import { getCompany } from "@/lib/queries";
+import { parseId } from "@/lib/filters";
 import { CompanyAvatar, Empty, Skeleton, SourceDot, Tag, sourceLabel } from "@/components/ui";
 import { JobsTable } from "@/components/jobs-table";
 import { CompanyNotes, HideToggle } from "./company-client";
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
   await requireSession();
-  const id = Number((await params).id);
-  if (!Number.isInteger(id)) notFound();
+  const id = parseId((await params).id);
+  if (id === null) notFound();
   const data = await getCompany(id);
   if (!data) notFound();
   const { company: c, jobs, hidden } = data;

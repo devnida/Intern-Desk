@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
@@ -10,9 +10,34 @@ import { CATEGORIES, CHECKLIST, isStage, type Stage } from "@/lib/meta";
 
 // ------------------------------------------------------------------ auth
 
+/** Only same-origin paths ("/jobs?x=1"); anything that resolves elsewhere ("/\\evil", "//evil") goes home. */
+function safeNext(next: string) {
+  try {
+    const u = new URL(next, "http://local.invalid");
+    return u.origin === "http://local.invalid" && next.startsWith("/") ? u.pathname + u.search : "/";
+  } catch {
+    return "/";
+  }
+}
+
+const MAX_FAILURES = 8; // per IP per 15 minutes
+
+async function clientIp() {
+  const h = await headers();
+  return (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
+}
+
 export async function login(_prev: { error?: string } | undefined, form: FormData) {
   const password = String(form.get("password") ?? "");
+  const ip = await clientIp();
+  const recent = await q<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM login_failures WHERE ip = $1 AND at > now() - interval '15 minutes'`,
+    [ip],
+  );
+  if (recent[0].n >= MAX_FAILURES) return { error: "Too many attempts. Try again in 15 minutes." };
   if (!(await checkPassword(password))) {
+    await q(`INSERT INTO login_failures (ip) VALUES ($1)`, [ip]);
+    await q(`DELETE FROM login_failures WHERE at < now() - interval '1 day'`);
     await new Promise((r) => setTimeout(r, 800)); // slow down guessing
     return { error: "Wrong password" };
   }
@@ -24,8 +49,7 @@ export async function login(_prev: { error?: string } | undefined, form: FormDat
     path: "/",
     expires,
   });
-  const next = String(form.get("next") ?? "/");
-  redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
+  redirect(safeNext(String(form.get("next") ?? "/")));
 }
 
 export async function logout() {
@@ -52,7 +76,8 @@ async function upsertStage(ids: number[], stage: Stage) {
     `INSERT INTO applications (job_id, stage, updated_at, applied_at)
      SELECT id, $2, now(), CASE WHEN $2 = 'applied' THEN now() END FROM unnest($1::int[]) AS id
      ON CONFLICT (job_id) DO UPDATE SET stage = EXCLUDED.stage, updated_at = now(),
-       applied_at = COALESCE(applications.applied_at, EXCLUDED.applied_at)`,
+       applied_at = CASE WHEN EXCLUDED.stage IN ('new','interested','discarded') THEN NULL
+                         ELSE COALESCE(applications.applied_at, EXCLUDED.applied_at) END`,
     [ids, stage],
   );
 }
@@ -73,6 +98,15 @@ export async function bulkSetStage(ids: number[], stage: string) {
   revalidatePath("/", "layout");
 }
 
+/**
+ * Applied date: the day typed in the form (a Zurich calendar day, stored as Zurich midnight);
+ * empty = keep the existing one (or now when moving to Applied); cleared before "applied" stages.
+ */
+const DAY = `(($6::date)::timestamp AT TIME ZONE 'Europe/Zurich')`;
+const APPLIED_NEW = `CASE WHEN $2 IN ('new','interested','discarded') THEN NULL ELSE COALESCE(${DAY}, now()) END`;
+const APPLIED_UPDATE = `CASE WHEN $2 IN ('new','interested','discarded') THEN NULL
+  ELSE COALESCE(${DAY}, applications.applied_at, now()) END`;
+
 const validDate = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
 
 export async function saveDetails(rawId: number, _prev: unknown, form: FormData) {
@@ -92,10 +126,9 @@ export async function saveDetails(rawId: number, _prev: unknown, form: FormData)
   );
   await q(
     `INSERT INTO applications (job_id, stage, notes, contact, follow_up, applied_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, COALESCE($6::timestamptz, CASE WHEN $2 = 'applied' THEN now() END), now())
+     VALUES ($1, $2, $3, $4, $5, ${APPLIED_NEW}, now())
      ON CONFLICT (job_id) DO UPDATE SET stage = EXCLUDED.stage, notes = EXCLUDED.notes, contact = EXCLUDED.contact,
-       follow_up = EXCLUDED.follow_up, applied_at = COALESCE($6::timestamptz, applications.applied_at, EXCLUDED.applied_at),
-       updated_at = now()`,
+       follow_up = EXCLUDED.follow_up, applied_at = ${APPLIED_UPDATE}, updated_at = now()`,
     [id, stage, notes, contact, followUp, appliedAt],
   );
   revalidatePath("/", "layout");

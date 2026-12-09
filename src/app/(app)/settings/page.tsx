@@ -19,14 +19,16 @@ async function Content() {
     <div className="grid gap-6 px-5 py-6 md:px-6 lg:grid-cols-2">
       <section className="overflow-hidden rounded-2xl border border-line">
         <h2 className="border-b border-line px-5 py-3 text-sm font-semibold">Hidden categories ({categories.length})</h2>
-        <form action={hideCategoryForm} className="flex gap-2 border-b border-line px-5 py-3">
-          <select name="category" className="h-9 flex-1 rounded-lg border border-line bg-panel px-2 text-sm">
-            {free.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-          <button className="h-9 rounded-lg bg-ink px-3 text-sm font-medium text-white hover:bg-black">Hide</button>
-        </form>
+        {free.length > 0 && (
+          <form action={hideCategoryForm} className="flex gap-2 border-b border-line px-5 py-3">
+            <select name="category" aria-label="Category to hide" className="h-9 flex-1 rounded-lg border border-line bg-panel px-2 text-sm">
+              {free.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+            <button className="h-9 rounded-lg bg-ink px-3 text-sm font-medium text-white hover:bg-black">Hide</button>
+          </form>
+        )}
         {categories.length ? (
           <ul>
             {categories.map((h) => (

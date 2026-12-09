@@ -17,10 +17,11 @@ async function hmac(secret: string, data: string): Promise<string> {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+/** Signing key = secret + password: changing CRM_PASSWORD logs every session out. */
 function secret(): string {
   const s = process.env.SESSION_SECRET;
   if (!s || s.length < 32) throw new Error("SESSION_SECRET missing or too short (min 32 chars)");
-  return s;
+  return `${s}|${process.env.CRM_PASSWORD ?? ""}`;
 }
 
 export async function createSessionValue(now = Date.now()): Promise<{ value: string; expires: Date }> {

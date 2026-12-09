@@ -43,7 +43,7 @@ export function Sidebar({ counts }: { counts: TrackerCounts | null }) {
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
   const trackerRow = (key: string, label: string, color: string | null, n: number | undefined) => {
-    const on = src === key;
+    const on = key !== "" && src === key;
     return (
       <Link
         key={key || "all"}
@@ -94,7 +94,7 @@ export function Sidebar({ counts }: { counts: TrackerCounts | null }) {
           ))}
         </nav>
       </div>
-      <form action={logout} className="mt-6 hidden md:block">
+      <form action={logout} className="mt-4 md:mt-6">
         <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted hover:bg-[#efeff2] hover:text-ink">
           <LogOut className="size-[18px]" strokeWidth={1.6} /> Log out
         </button>

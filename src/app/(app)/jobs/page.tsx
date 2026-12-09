@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { Download } from "lucide-react";
 import { requireSession } from "@/lib/auth";
 import { PAGE_SIZE, countryOptions, listJobs, stageCounts, startOptions } from "@/lib/queries";
@@ -33,7 +34,7 @@ async function Content({ searchParams }: { searchParams: Promise<SP> }) {
           </div>
         )}
         <FilterBar countries={countries} starts={starts} />
-        <StageCards counts={counts} active={f.stage === "active" ? "all" : f.stage} hrefFor={(s: Stage | "all") => hrefWith("/jobs", sp, { stage: s === "all" ? null : s, page: null })} />
+        <StageCards counts={counts} active={f.stage === "active" || f.stage === "todo" ? "all" : f.stage} hrefFor={(s: Stage | "all") => hrefWith("/jobs", sp, { stage: s === "all" ? null : s, page: null })} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 md:px-6">
         <p className="text-sm text-muted">
@@ -45,7 +46,18 @@ async function Content({ searchParams }: { searchParams: Promise<SP> }) {
           <Download className="size-4" /> Export CSV
         </a>
       </div>
-      {rows.length ? <JobsTable rows={rows} /> : <Empty>No roles match these filters.</Empty>}
+      {rows.length ? (
+        <JobsTable rows={rows} />
+      ) : total > 0 ? (
+        <Empty>
+          This page is empty.{" "}
+          <Link href={hrefWith("/jobs", sp, { page: pages > 1 ? String(pages) : null })} className="underline underline-offset-4">
+            Go to page {pages}
+          </Link>
+        </Empty>
+      ) : (
+        <Empty>No roles match these filters.</Empty>
+      )}
       <Pagination page={f.page} total={pages} hrefFor={(p) => hrefWith("/jobs", sp, { page: p > 1 ? String(p) : null })} />
     </>
   );
