@@ -1,0 +1,26 @@
+name: Daily tracker sync
+
+on:
+  schedule:
+    - cron: "17 5 * * *" # 05:17 UTC = 06:17 Zurich (07:17 in summer)
+  workflow_dispatch: {} # "Run workflow" button for a manual sync
+
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx --test sync/taxonomy.test.ts
+      - run: npm run sync
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

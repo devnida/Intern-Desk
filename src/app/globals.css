@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+:root {
+  --frame: #141a33;
+  --panel: #ffffff;
+  --sidebar: #f7f7f8;
+  --ink: #1d1f24;
+  --muted: #6b7080;
+  --line: #e7e8ec;
+  --soft: #f4f5f7;
+  --accent: #2f6bff;
+  --tone-rose-bg: #fdecef;
+  --tone-rose-bd: #f3a9b6;
+  --tone-violet-bg: #f1ebfe;
+  --tone-violet-bd: #c4aef4;
+  --tone-cyan-bg: #e5f7fb;
+  --tone-cyan-bd: #6fcde2;
+  --tone-lavender-bg: #f5f0fd;
+  --tone-lavender-bd: #cdb8f0;
+  --tone-green-bg: #e5f7e9;
+  --tone-green-bd: #8fd69e;
+  --tone-orange-bg: #fdede5;
+  --tone-orange-bd: #f0ad8c;
+  --tone-gray-bg: #f1f2f4;
+  --tone-gray-bd: #c9ccd3;
+}
+
+@theme inline {
+  --color-frame: var(--frame);
+  --color-panel: var(--panel);
+  --color-sidebar: var(--sidebar);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-accent: var(--accent);
+  --font-sans: var(--font-poppins);
+
+  /* pipeline stage tones (pastel like the mockup) */
+  --color-rose-bg: var(--tone-rose-bg);
+  --color-rose-bd: var(--tone-rose-bd);
+  --color-violet-bg: var(--tone-violet-bg);
+  --color-violet-bd: var(--tone-violet-bd);
+  --color-cyan-bg: var(--tone-cyan-bg);
+  --color-cyan-bd: var(--tone-cyan-bd);
+  --color-lavender-bg: var(--tone-lavender-bg);
+  --color-lavender-bd: var(--tone-lavender-bd);
+  --color-green-bg: var(--tone-green-bg);
+  --color-green-bd: var(--tone-green-bd);
+  --color-orange-bg: var(--tone-orange-bg);
+  --color-orange-bd: var(--tone-orange-bd);
+  --color-gray-bg: var(--tone-gray-bg);
+  --color-gray-bd: var(--tone-gray-bd);
+}
+
+body {
+  background: var(--frame);
+  color: var(--ink);
+}
+
+/* chevron shape for pipeline cards: two clipped layers so the 1px outline
+   follows the diagonals too (::before = outline colour, ::after = fill inset by --bw) */
+.stage-card {
+  --d: 14px; /* depth of arrow tip and notch */
+  --a: var(--d); /* right arrow depth (0 on the last card) */
+  --n: var(--d); /* left notch depth (0 on the first card) */
+  --bw: 1px;
+  position: relative;
+  isolation: isolate;
+  padding-left: calc(var(--n) + 12px);
+  padding-right: calc(var(--a) + 10px);
+}
+.stage-card::before,
+.stage-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(0 0, calc(100% - var(--a)) 0, 100% 50%, calc(100% - var(--a)) 100%, 0 100%, var(--n) 50%);
+}
+.stage-card::before {
+  inset: 0;
+  border-radius: 10px;
+  background: var(--bd-active, var(--bd));
+}
+.stage-card::after {
+  inset: var(--bw);
+  border-radius: calc(10px - var(--bw));
+  background: var(--bg);
+}
+.stage-card:first-child {
+  --n: 0px;
+}
+.stage-card:last-child {
+  --a: 0px;
+}
+/* nest each notch into the previous arrow, leaving a small diagonal gap */
+.stage-card + .stage-card {
+  margin-left: calc(-1 * var(--d) + 6px);
+}
+.stage-card[aria-current="true"] {
+  --bw: 2px;
+  --bd-active: var(--ink);
+}
+
+.prose-job p,
+.prose-job li {
+  white-space: pre-wrap;
+}
