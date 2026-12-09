@@ -13,6 +13,7 @@ import {
   SourceDot,
   StageBadge,
   StatusPill,
+  STATUS_LABEL,
   Tag,
   fmtDate,
   fmtDateTime,
@@ -62,7 +63,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <StageBadge stage={job.stage} />
           {job.is_new && <NewBadge />}
-          <StatusPill open={job.is_open} closedAt={job.closed_at} closes={job.closes_at} />
+          <StatusPill status={job.status} />
           <Tag>{job.category}</Tag>
           {job.subcategory && job.subcategory !== job.category && <Tag>{job.subcategory}</Tag>}
           <Tag>{job.job_type}</Tag>
@@ -96,7 +97,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
             {job.start_period ?? "—"}
             {job.start_estimated && <span className="block text-[11px] text-muted">estimated from the title / programme type</span>}
           </Fact>
-          <Fact label="Status">{job.is_open ? "Open" : job.closed_at ? `Closed (gone from trackers ${fmtDate(job.closed_at)})` : "Deadline passed"}</Fact>
+          <Fact label="Status">{job.status === "closed" && job.closed_at ? `Closed (gone from trackers ${fmtDate(job.closed_at)})` : STATUS_LABEL[job.status]}</Fact>
           <Fact label="Found">{fmtDateTime(job.first_seen)}</Fact>
           <Fact label="Last seen">{fmtDateTime(job.last_seen)}</Fact>
           {company?.tier && <Fact label="Tier">{company.tier}</Fact>}

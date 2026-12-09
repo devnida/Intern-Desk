@@ -25,6 +25,7 @@ export type JobRow = {
   closed_at: string | null;
   is_new: boolean;
   is_open: boolean;
+  status: JobStatus;
   sources: string;
   stage: Stage;
   follow_up: string | null;
@@ -35,8 +36,21 @@ export type JobRow = {
 
 export const PAGE_SIZE = 25;
 
-/** Open = still listed by a tracker and deadline not passed. */
-export const OPEN = `(j.closed_at IS NULL AND (j.closes_at IS NULL OR j.closes_at >= CURRENT_DATE))`;
+/**
+ * The internship should already have started: the start month is more than 2 months ago
+ * (a year-only start such as "2026" only once that year is over). Trackers often keep such
+ * postings online long after the start, so they don't count as open.
+ */
+const START_PASSED = `(j.start_month IS NOT NULL AND j.start_period <> 'Immediate' AND CASE
+  WHEN j.start_period ~ '^[0-9]{4}$' THEN j.start_period::int < EXTRACT(YEAR FROM CURRENT_DATE)
+  ELSE j.start_month < to_char(CURRENT_DATE - interval '2 months', 'YYYY-MM') END)`;
+
+/** Open = still listed by a tracker, deadline not passed, start not long gone. */
+export const OPEN = `(j.closed_at IS NULL AND (j.closes_at IS NULL OR j.closes_at >= CURRENT_DATE) AND NOT ${START_PASSED})`;
+
+export type JobStatus = "open" | "closed" | "deadline" | "start_passed";
+const STATUS = `(CASE WHEN j.closed_at IS NOT NULL THEN 'closed' WHEN j.closes_at < CURRENT_DATE THEN 'deadline'
+  WHEN ${START_PASSED} THEN 'start_passed' ELSE 'open' END)`;
 
 const BASE = `
   FROM jobs j
@@ -51,7 +65,7 @@ function select(newSinceParam: string) {
   return `
   SELECT j.id, j.title, j.company, j.company_id, j.locations, j.countries, j.category, j.subcategory, j.job_type,
          j.start_period, j.start_month, j.start_estimated, j.opens_at, j.closes_at, j.rolling, j.apply_url, j.requirements, j.first_seen,
-         j.closed_at, (NOT j.initial AND j.first_seen >= ${newSinceParam}::timestamptz) AS is_new, ${OPEN} AS is_open,
+         j.closed_at, (NOT j.initial AND j.first_seen >= ${newSinceParam}::timestamptz) AS is_new, ${OPEN} AS is_open, ${STATUS} AS status,
          (SELECT string_agg(DISTINCT l.source, ',') FROM listings l WHERE l.job_id = j.id) AS sources,
          COALESCE(a.stage, 'new') AS stage, a.follow_up, a.applied_at, (COALESCE(a.notes, '') <> '') AS has_notes,
          COALESCE(a.checklist, '{}'::jsonb) AS checklist`;

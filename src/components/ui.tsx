@@ -175,12 +175,27 @@ export function ClosesCell({ closes, rolling, open, short }: { closes: string | 
   );
 }
 
-export function StatusPill({ open, closedAt, closes }: { open: boolean; closedAt: string | null; closes: string | null }) {
-  if (open) return null;
-  const passed = closes && (daysFromToday(closes) ?? 0) < 0;
+export const STATUS_LABEL: Record<string, string> = {
+  open: "Open",
+  closed: "Closed",
+  deadline: "Deadline passed",
+  start_passed: "Start passed",
+};
+
+const STATUS_HINT: Record<string, string> = {
+  closed: "No tracker lists this role any more",
+  deadline: "The application deadline has passed",
+  start_passed: "The internship should already have started; the posting is probably stale",
+};
+
+export function StatusPill({ status }: { status: string }) {
+  if (status === "open") return null;
   return (
-    <span className="inline-flex items-center rounded-full border border-gray-bd bg-gray-bg px-1.5 py-px text-[10px] font-medium text-muted uppercase">
-      {closedAt ? "Closed" : passed ? "Deadline passed" : "Closed"}
+    <span
+      title={STATUS_HINT[status]}
+      className="inline-flex shrink-0 items-center rounded-full border border-gray-bd bg-gray-bg px-1.5 py-px text-[10px] font-medium whitespace-nowrap text-muted uppercase"
+    >
+      {STATUS_LABEL[status] ?? status}
     </span>
   );
 }

@@ -263,7 +263,7 @@ export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?
                       </Link>
                       <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
                         {r.is_new && <NewBadge />}
-                        <StatusPill open={r.is_open} closedAt={r.closed_at} closes={r.closes_at} />
+                        <StatusPill status={r.status} />
                         {r.company_id ? (
                           <Link href={`/companies/${r.company_id}`} className="shrink-0 font-medium text-ink/75 hover:underline" title={r.company}>
                             {r.company.length > 34 ? `${r.company.slice(0, 32)}…` : r.company}
