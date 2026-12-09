@@ -37,14 +37,31 @@ export function StartPicker({
   onChange: (next: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+
+  // fixed position computed from the button, kept inside the viewport (the page panels clip overflow)
+  const place = () => {
+    const r = btn.current?.getBoundingClientRect();
+    if (!r) return;
+    const vw = window.innerWidth;
+    const width = Math.min(560, vw - 24);
+    const left = Math.max(12, Math.min(r.left, vw - width - 12));
+    setPos({ top: r.bottom + 4, left, width });
+  };
+
   useEffect(() => {
     if (!open) return;
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
     const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
     return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
       document.removeEventListener("mousedown", close);
       document.removeEventListener("keydown", esc);
     };
@@ -72,11 +89,11 @@ export function StartPicker({
         disabled={!n && !on}
         onClick={() => toggle(k)}
         aria-pressed={on}
-        className={`flex min-w-0 flex-col items-center rounded-lg border px-2 py-1.5 text-xs transition disabled:cursor-default disabled:opacity-35 ${
+        className={`flex min-w-0 flex-col items-center rounded-lg border px-1 py-1.5 text-xs transition disabled:cursor-default disabled:opacity-35 ${
           on ? "border-ink bg-ink text-white" : "border-line bg-panel hover:border-gray-bd hover:bg-soft"
         }`}
       >
-        <span className="font-medium whitespace-nowrap">{label}</span>
+        <span className="max-w-full truncate font-medium">{label}</span>
         <span className={`text-[10px] tabular-nums ${on ? "text-white/70" : "text-muted"}`}>{n || "–"}</span>
       </button>
     );
@@ -85,8 +102,12 @@ export function StartPicker({
   return (
     <div ref={ref} className="relative">
       <button
+        ref={btn}
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) place();
+          setOpen((o) => !o);
+        }}
         aria-expanded={open}
         className={`flex h-10 max-w-[240px] items-center gap-2 rounded-lg border bg-panel pr-7 pl-2.5 text-[13px] outline-none hover:border-gray-bd focus-visible:border-accent ${
           value.length ? "border-ink/40 font-medium" : "border-line"
@@ -96,8 +117,11 @@ export function StartPicker({
         <span className="truncate">{summary(value)}</span>
         <span className="pointer-events-none absolute right-2.5 text-xs text-muted">▾</span>
       </button>
-      {open && (
-        <div className="absolute left-0 z-30 mt-1 w-[min(560px,calc(100vw-2rem))] rounded-xl border border-line bg-panel p-3 shadow-lg">
+      {open && pos && (
+        <div
+          style={{ top: pos.top, left: pos.left, width: pos.width }}
+          className="fixed z-50 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-xl border border-line bg-panel p-3 shadow-lg"
+        >
           <div className="mb-2 flex items-center justify-between">
             <p className="text-xs font-semibold">When does it start?</p>
             {value.length > 0 && (
@@ -112,7 +136,7 @@ export function StartPicker({
           </div>
           <div className="space-y-1.5">
             {years.map((y) => (
-              <div key={y} className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] items-center gap-1.5">
+              <div key={y} className="grid grid-cols-[38px_repeat(7,minmax(0,1fr))] items-center gap-1">
                 <span className="text-xs font-semibold text-muted">{y}</span>
                 {ROW.map((r) => chip(r.key(y), r.label))}
               </div>
