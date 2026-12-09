@@ -5,17 +5,17 @@ export type SourceId = (typeof SOURCES)[number];
 
 export const SOURCE_META: Record<SourceId, { label: string; short: string; site: string; url: string; color: string }> = {
   trackr_uk: {
-    label: "Trackr · UK off-cycle",
+    label: "Trackr · UK",
     short: "Trackr UK",
     site: "Trackr",
-    url: "https://app.the-trackr.com/uk-finance/off-cycle-internships",
+    url: "https://app.the-trackr.com/uk-finance",
     color: "#2f6bff",
   },
   trackr_de: {
-    label: "Trackr · Germany off-cycle",
+    label: "Trackr · Germany",
     short: "Trackr DE",
     site: "Trackr",
-    url: "https://app.the-trackr.com/germany-finance/off-cycle-internships",
+    url: "https://app.the-trackr.com/germany-finance",
     color: "#14a3c7",
   },
   emergers_ib: {
@@ -69,7 +69,7 @@ export const CATEGORIES = [
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export const JOB_TYPES = ["Off-cycle", "Summer", "Spring week", "Working student", "Internship", "Graduate", "Other"] as const;
+export const JOB_TYPES = ["Off-cycle", "Summer", "Spring week", "Working student", "Internship", "Placement", "Graduate", "Other"] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
 export const STAGES = ["new", "interested", "applied", "interview", "offer", "rejected", "discarded"] as const;

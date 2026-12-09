@@ -8,7 +8,7 @@ import { bulkSetStage, hideCategory, hideCompany, setStage } from "@/app/actions
 import { STAGES, STAGE_META, type Stage } from "@/lib/meta";
 import { defaultDir, type SortKey } from "@/lib/filters";
 import type { JobRow } from "@/lib/queries";
-import { ClosesCell, CompanyAvatar, NewBadge, SourceChips, StatusPill, Tag, TONE, fmtDay } from "./ui";
+import { ClosesCell, CompanyAvatar, NewBadge, SourceDots, StatusPill, Tag, TONE, fmtShort } from "./ui";
 
 export function StageSelect({ id, stage }: { id: number; stage: Stage }) {
   const [value, setValue] = useState(stage);
@@ -108,6 +108,29 @@ function RowMenu({ row }: { row: JobRow }) {
   );
 }
 
+function useSortHref(k: SortKey) {
+  const sp = useSearchParams();
+  const pathname = usePathname();
+  const sort = (sp.get("sort") as SortKey) || "new";
+  const dir = sp.get("dir") || defaultDir(sort);
+  const on = sort === k;
+  const p = new URLSearchParams(sp.toString());
+  p.set("sort", k);
+  p.set("dir", on ? (dir === "asc" ? "desc" : "asc") : defaultDir(k));
+  p.delete("page");
+  return { href: `${pathname}?${p}`, on, dir };
+}
+
+function SortLink({ label, k }: { label: string; k: SortKey }) {
+  const { href, on, dir } = useSortHref(k);
+  return (
+    <Link href={href} scroll={false} className={`inline-flex items-center gap-1 hover:text-ink ${on ? "text-ink" : "text-ink/60"}`}>
+      {label}
+      {on ? dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" /> : null}
+    </Link>
+  );
+}
+
 function SortTh({ label, k, className = "" }: { label: string; k?: SortKey; className?: string }) {
   const sp = useSearchParams();
   const pathname = usePathname();
@@ -175,10 +198,22 @@ export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className={`w-full min-w-[1320px] border-collapse text-sm ${pending ? "opacity-60" : ""}`}>
+        <table className={`w-full min-w-[960px] table-fixed border-collapse text-sm ${pending ? "opacity-60" : ""}`}>
+          <colgroup>
+            <col className="w-11" />
+            <col />
+            <col className="w-[150px]" />
+            <col className="w-[104px]" />
+            <col className="w-[84px]" />
+            <col className="w-[70px]" />
+            <col className="w-[86px]" />
+            <col className="w-[62px]" />
+            <col className="w-[118px]" />
+            <col className="w-10" />
+          </colgroup>
           <thead>
             <tr className="border-y border-line text-left text-[13px] text-ink">
-              <th className="w-10 py-3 pr-1 pl-5 md:pl-6">
+              <th className="py-3 pr-1 pl-5">
                 <input
                   type="checkbox"
                   aria-label="Select all"
@@ -187,23 +222,30 @@ export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?
                   className="size-4 rounded accent-ink"
                 />
               </th>
-              <SortTh label="Company" k={sortable ? "company" : undefined} />
-              <SortTh label="Role" k={sortable ? "new" : undefined} />
+              <th className="border-r border-line px-3 py-3 font-medium whitespace-nowrap">
+                {sortable ? (
+                  <span className="flex gap-3">
+                    <SortLink label="Role" k="new" />
+                    <SortLink label="Company" k="company" />
+                  </span>
+                ) : (
+                  "Role"
+                )}
+              </th>
               <SortTh label="Category" k={sortable ? "category" : undefined} />
-              <SortTh label="Type" k={sortable ? "type" : undefined} />
               <SortTh label="Country" k={sortable ? "country" : undefined} />
               <SortTh label="Start" k={sortable ? "start" : undefined} />
               <SortTh label="Opens" k={sortable ? "opens" : undefined} />
               <SortTh label="Closes" k={sortable ? "closes" : undefined} />
-              <SortTh label="Tracker" />
+              <SortTh label="Source" />
               <SortTh label="Stage" k={sortable ? "stage" : undefined} />
-              <th className="w-10 px-2 py-3" />
+              <th className="px-1 py-3" />
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className={`border-b border-line align-middle ${selected.has(r.id) ? "bg-soft" : "hover:bg-[#fafafb]"} ${r.is_open ? "" : "opacity-70"}`}>
-                <td className="py-3 pr-1 pl-5 md:pl-6">
+                <td className="py-2.5 pr-1 pl-5">
                   <input
                     type="checkbox"
                     aria-label={`Select ${r.title}`}
@@ -212,53 +254,61 @@ export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?
                     className="size-4 rounded accent-ink"
                   />
                 </td>
-                <td className="w-[180px] max-w-[180px] px-3 py-3">
+                <td className="px-3 py-2.5">
                   <div className="flex items-center gap-2.5">
                     <CompanyAvatar name={r.company} />
-                    {r.company_id ? (
-                      <Link href={`/companies/${r.company_id}`} className="truncate hover:underline" title={r.company}>
-                        {r.company}
+                    <div className="min-w-0">
+                      <Link href={`/jobs/${r.id}`} className="line-clamp-1 leading-snug font-medium hover:underline" title={r.title}>
+                        {r.title}
                       </Link>
-                    ) : (
-                      <span className="truncate">{r.company}</span>
-                    )}
+                      <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                        {r.is_new && <NewBadge />}
+                        <StatusPill open={r.is_open} closedAt={r.closed_at} closes={r.closes_at} />
+                        {r.company_id ? (
+                          <Link href={`/companies/${r.company_id}`} className="shrink-0 font-medium text-ink/75 hover:underline" title={r.company}>
+                            {r.company.length > 34 ? `${r.company.slice(0, 32)}…` : r.company}
+                          </Link>
+                        ) : (
+                          <span className="shrink-0 text-ink/75">{r.company}</span>
+                        )}
+                        {r.locations.length > 0 && <span className="truncate">· {r.locations.join(", ")}</span>}
+                      </div>
+                    </div>
                   </div>
                 </td>
-                <td className="min-w-[260px] px-3 py-3">
-                  <div className="flex items-start gap-1.5">
-                    <Link href={`/jobs/${r.id}`} className="line-clamp-2 leading-snug font-medium hover:underline" title={r.title}>
-                      {r.title}
-                    </Link>
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-                    {r.is_new && <NewBadge />}
-                    <StatusPill open={r.is_open} closedAt={r.closed_at} closes={r.closes_at} />
-                    <span className="line-clamp-1">{r.locations.join(" · ")}</span>
+                <td className="px-3 py-2.5">
+                  <Tag className="max-w-full truncate" title={r.category}>
+                    {r.category}
+                  </Tag>
+                  <div className="mt-0.5 truncate text-[11px] text-muted" title={[r.job_type, r.subcategory].filter(Boolean).join(" · ")}>
+                    {r.job_type}
+                    {r.subcategory && r.subcategory !== r.category ? ` · ${r.subcategory}` : ""}
                   </div>
                 </td>
-                <td className="w-[170px] px-3 py-3">
-                  <Tag>{r.category}</Tag>
-                  {r.subcategory && r.subcategory !== r.category && <div className="mt-0.5 line-clamp-1 text-[11px] text-muted">{r.subcategory}</div>}
+                <td className="px-3 py-2.5 text-[13px]" title={r.countries.join(", ")}>
+                  {r.countries.length ? (
+                    <span className="block truncate">
+                      {r.countries[0] === "United Kingdom" ? "UK" : r.countries[0]}
+                      {r.countries.length > 1 && <span className="text-muted"> +{r.countries.length - 1}</span>}
+                    </span>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
                 </td>
-                <td className="px-3 py-3 text-[13px] whitespace-nowrap">{r.job_type}</td>
-                <td className="w-[130px] px-3 py-3">
-                  <div className="flex flex-wrap gap-1">
-                    {r.countries.length ? r.countries.slice(0, 3).map((c) => <Tag key={c}>{c}</Tag>) : <span className="text-xs text-muted">—</span>}
-                    {r.countries.length > 3 && <span className="text-[11px] text-muted">+{r.countries.length - 3}</span>}
-                  </div>
+                <td className="truncate px-3 py-2.5 text-[13px]" title={r.start_period ?? ""}>
+                  {r.start_period ?? <span className="text-muted">—</span>}
                 </td>
-                <td className="px-3 py-3 text-[13px] whitespace-nowrap">{r.start_period ?? <span className="text-muted">—</span>}</td>
-                <td className="px-3 py-3 text-[13px] whitespace-nowrap text-ink/80">{fmtDay(r.opens_at)}</td>
-                <td className="px-3 py-3 text-[13px]">
-                  <ClosesCell closes={r.closes_at} rolling={r.rolling} open={r.is_open} />
+                <td className="px-3 py-2.5 text-[13px] whitespace-nowrap text-ink/80">{fmtShort(r.opens_at)}</td>
+                <td className="px-3 py-2.5 text-[13px]">
+                  <ClosesCell closes={r.closes_at} rolling={r.rolling} open={r.is_open} short />
                 </td>
-                <td className="px-3 py-3">
-                  <SourceChips sources={r.sources} />
+                <td className="px-3 py-2.5">
+                  <SourceDots sources={r.sources} />
                 </td>
-                <td className="px-3 py-3">
+                <td className="px-2 py-2.5">
                   <StageSelect id={r.id} stage={r.stage} />
                 </td>
-                <td className="px-2 py-3">
+                <td className="px-1 py-2.5">
                   <RowMenu row={r} />
                 </td>
               </tr>

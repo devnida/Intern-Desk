@@ -56,6 +56,19 @@ export function sourceLabel(s: string) {
   return isSource(s) ? SOURCE_META[s].short : s;
 }
 
+/** Compact tracker indicator for tables: coloured dots with the names on hover. */
+export function SourceDots({ sources }: { sources: string }) {
+  const list = (sources ?? "").split(",").filter(Boolean);
+  return (
+    <span className="flex flex-wrap items-center gap-1" title={list.map(sourceLabel).join(", ")}>
+      {list.map((s) => (
+        <SourceDot key={s} source={s} className="size-2.5" />
+      ))}
+      {list.length === 1 && <span className="truncate text-[11px] text-muted">{sourceLabel(list[0]).split(" ")[0]}</span>}
+    </span>
+  );
+}
+
 export function SourceChips({ sources }: { sources: string }) {
   const list = (sources ?? "").split(",").filter(Boolean);
   return (
@@ -118,6 +131,15 @@ export function fmtDay(v: string | null | undefined) {
   return d.getUTCFullYear() === new Date().getUTCFullYear() ? dtfShort.format(d) : dtf.format(d);
 }
 
+/** "14 Jan" (or "Jan 26" for other years): fits narrow table columns. */
+export function fmtShort(v: string | null | undefined) {
+  if (!v) return "—";
+  const d = toDate(v);
+  if (Number.isNaN(d.getTime())) return v;
+  if (d.getUTCFullYear() === new Date().getUTCFullYear()) return dtfShort.format(d);
+  return `${d.toLocaleString("en-GB", { month: "short", timeZone: "Europe/Zurich" })} ${String(d.getUTCFullYear()).slice(2)}`;
+}
+
 export function fmtDateTime(v: string | null | undefined) {
   if (!v) return "—";
   const d = new Date(v);
@@ -141,13 +163,13 @@ export function relDays(v: string | null | undefined) {
 }
 
 /** Closing date cell: date + urgency colour. */
-export function ClosesCell({ closes, rolling, open }: { closes: string | null; rolling: boolean | null; open: boolean }) {
+export function ClosesCell({ closes, rolling, open, short }: { closes: string | null; rolling: boolean | null; open: boolean; short?: boolean }) {
   if (!closes) return <span className="text-xs text-muted">{rolling ? "Rolling" : "—"}</span>;
   const d = daysFromToday(closes) ?? 99;
   const cls = d < 0 ? "text-muted line-through" : d <= 3 ? "font-semibold text-[#b42318]" : d <= 10 ? "font-medium text-[#b4541f]" : "";
   return (
     <span className="whitespace-nowrap">
-      <span className={cls}>{fmtDay(closes)}</span>
+      <span className={cls}>{short ? fmtShort(closes) : fmtDay(closes)}</span>
       {open && d >= 0 && d <= 14 && <span className="block text-[11px] text-muted">{relDays(closes)}</span>}
     </span>
   );

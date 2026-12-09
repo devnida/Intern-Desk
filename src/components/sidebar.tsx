@@ -70,7 +70,7 @@ export function Sidebar({ counts }: { counts: TrackerCounts | null }) {
   };
 
   return (
-    <aside className="flex shrink-0 flex-col justify-between bg-sidebar px-4 py-6 md:w-60">
+    <aside className="flex shrink-0 flex-col justify-between bg-sidebar px-4 py-6 md:w-56">
       <div>
         <Link href="/" className="mb-8 flex items-center gap-2 px-2">
           <span className="flex size-7 items-center justify-center rounded-md bg-ink text-sm font-bold text-white">I</span>

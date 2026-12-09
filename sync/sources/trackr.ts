@@ -1,5 +1,5 @@
-import { SOURCE_META, type Requirement, type SourceId } from "../../src/lib/meta";
-import { getJson } from "../http";
+import { SOURCE_META, type JobType, type Requirement, type SourceId } from "../../src/lib/meta";
+import { getJson, sleep } from "../http";
 import { isoDate, jobTypeFromTitle, parseStartLabel, trackrCategory } from "../taxonomy";
 import type { CompanyInfo, FetchResult, Listing, Source } from "./types";
 
@@ -24,6 +24,19 @@ type TrackrProgramme = {
 };
 
 const API = "https://api.the-trackr.com/programmes";
+
+/** Trackr programme types (URL slugs) and how they map to our job types. */
+const TYPE_MAP: Record<string, JobType> = {
+  "summer-internships": "Summer",
+  "spring-weeks": "Spring week",
+  "insight-programmes": "Spring week",
+  "off-cycle-internships": "Off-cycle",
+  "graduate-programmes": "Graduate",
+  "industrial-placements": "Placement",
+};
+const TYPES = Object.keys(TYPE_MAP);
+/** current recruiting season on Trackr (roles starting 2026-2027 are listed under 2027) */
+const SEASON = process.env.TRACKR_SEASON || "2027";
 
 function req(v: unknown): Requirement | undefined {
   if (v === true) return "required";
@@ -53,7 +66,7 @@ export function mapTrackr(source: SourceId, country: string, p: TrackrProgramme)
   const startCat = cats.find((c) => /start/i.test(c));
   const start = parseStartLabel(startCat);
   const ws = cats.some((c) => /working student/i.test(c));
-  const type = ws ? "Working student" : p.type === "off-cycle-internships" ? "Off-cycle" : jobTypeFromTitle(p.name);
+  const type = ws ? "Working student" : (TYPE_MAP[p.type] ?? jobTypeFromTitle(p.name));
   const requirements = {
     cv: req(p.cv),
     cover_letter: req(p.coverLetter),
@@ -76,7 +89,7 @@ export function mapTrackr(source: SourceId, country: string, p: TrackrProgramme)
     closesAt: isoDate(p.closingDate),
     rolling: p.rolling,
     applyUrl: cleanUrl(p.url),
-    sourceUrl: SOURCE_META[source].url,
+    sourceUrl: `${SOURCE_META[source].url}/${p.type}`,
     requirements: hasReq ? requirements : null,
     note: p.notes?.trim() || null,
     sourceClosed: cats.includes("Expired Jobs"),
@@ -88,11 +101,17 @@ function trackrSource(id: SourceId, region: string, country: string): Source {
   return {
     id,
     async fetch(): Promise<FetchResult> {
-      const q = new URLSearchParams({ region, industry: "Finance", season: "2027", type: "off-cycle-internships" });
-      const data = await getJson<{ programmes: TrackrProgramme[] }>(`${API}?${q}`);
-      if (!Array.isArray(data.programmes)) throw new Error("Trackr: unexpected response (no programmes array)");
-      const listings = data.programmes.map((p) => mapTrackr(id, country, p));
-      return { listings, companies: [], complete: listings.length > 0 };
+      const listings: Listing[] = [];
+      const counts: string[] = [];
+      for (const type of TYPES) {
+        const q = new URLSearchParams({ region, industry: "Finance", season: SEASON, type });
+        const data = await getJson<{ programmes: TrackrProgramme[] }>(`${API}?${q}`);
+        if (!Array.isArray(data.programmes)) throw new Error(`Trackr ${type}: unexpected response (no programmes array)`);
+        for (const p of data.programmes) listings.push(mapTrackr(id, country, { ...p, type: p.type || type }));
+        if (data.programmes.length) counts.push(`${type.replace(/-programmes|-internships/, "")} ${data.programmes.length}`);
+        await sleep(400 + Math.random() * 400);
+      }
+      return { listings, companies: [], complete: listings.length > 0, info: counts.join(", ") };
     },
   };
 }
