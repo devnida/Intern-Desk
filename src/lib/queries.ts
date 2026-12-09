@@ -118,7 +118,7 @@ function where(f: JobFilters, p: Params, since: string, opts: { ignoreStage?: bo
   if (f.cat) c.push(`j.category = ${p.add(f.cat)}`);
   if (f.type) c.push(`j.job_type = ${p.add(f.type)}`);
   if (f.country) c.push(`${p.add(f.country)} = ANY(j.countries)`);
-  if (f.start) c.push(`${START_BUCKET} = ${p.add(f.start)}`);
+  if (f.start.length) c.push(`${START_BUCKET} = ANY(${p.add(f.start)}::text[])`);
   if (f.status === "open") c.push(OPEN);
   if (f.status === "closed") c.push(`NOT ${OPEN}`);
   if (f.fresh === "sync") c.push(`NOT j.initial AND j.first_seen >= ${p.add(since)}`);

@@ -9,8 +9,8 @@ export type JobFilters = {
   cat: string;
   type: string;
   country: string;
-  /** start bucket: "2027-Q1", "summer-2027", "year-2027", "immediate", "unknown" */
-  start: string;
+  /** start buckets: "2027-Q1", "summer-2027", "year-2027", "immediate", "unknown" (several = OR) */
+  start: string[];
   status: "open" | "closed" | "all";
   fresh: "" | "sync" | "3" | "7";
   stage: Stage | "all" | "active";
@@ -38,7 +38,10 @@ export function parseFilters(sp: SP): JobFilters {
     cat: (CATEGORIES as readonly string[]).includes(cat) ? cat : "",
     type: (JOB_TYPES as readonly string[]).includes(type) ? type : "",
     country: one(sp.country).slice(0, 60),
-    start: /^(immediate|unknown|\d{4}-Q[1-4]|summer-\d{4}|spring-\d{4}|year-\d{4})$/.test(one(sp.start)) ? one(sp.start) : "",
+    start: one(sp.start)
+      .split(",")
+      .filter((k) => /^(immediate|unknown|\d{4}-Q[1-4]|summer-\d{4}|spring-\d{4}|year-\d{4})$/.test(k))
+      .slice(0, 30),
     status: status === "closed" || status === "all" ? status : "open",
     fresh: fresh === "sync" || fresh === "3" || fresh === "7" ? fresh : "",
     stage: isStage(stage) || stage === "active" ? (stage as Stage | "active") : "all",

@@ -2,8 +2,8 @@
 
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { Search, Globe2, Tag as TagIcon, Shapes, Radio, Sparkles, CircleDot, X, CalendarClock } from "lucide-react";
-import { startBucketLabel } from "@/lib/filters";
+import { Search, Globe2, Tag as TagIcon, Shapes, Radio, Sparkles, CircleDot, X } from "lucide-react";
+import { StartPicker } from "./start-picker";
 import { CATEGORIES, JOB_TYPES, SOURCES, SOURCE_META } from "@/lib/meta";
 
 function Select({
@@ -119,13 +119,10 @@ export function FilterBar({ countries, starts }: { countries: { country: string;
         options={[["", "All countries"], ...countries.map((c) => [c.country, `${c.country} (${c.n})`])]}
         onChange={update}
       />
-      <Select
-        icon={CalendarClock}
-        name="start"
-        label="Start"
-        value={sp.get("start") ?? ""}
-        options={[["", "Any start"], ...starts.map((s) => [s.key, `${startBucketLabel(s.key)} (${s.n})`])]}
-        onChange={update}
+      <StartPicker
+        value={(sp.get("start") ?? "").split(",").filter(Boolean)}
+        options={starts}
+        onChange={(next) => update("start", next.join(","))}
       />
       <Select
         icon={Sparkles}

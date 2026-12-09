@@ -1,0 +1,128 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { CalendarClock, X } from "lucide-react";
+import { startBucketLabel } from "@/lib/filters";
+
+/** Periods of one year, in calendar order: they sit side by side in the picker. */
+const ROW: { suffix: string; label: string; key: (y: string) => string }[] = [
+  { suffix: "Q1", label: "Q1", key: (y) => `${y}-Q1` },
+  { suffix: "spring", label: "Spring", key: (y) => `spring-${y}` },
+  { suffix: "Q2", label: "Q2", key: (y) => `${y}-Q2` },
+  { suffix: "summer", label: "Summer", key: (y) => `summer-${y}` },
+  { suffix: "Q3", label: "Q3", key: (y) => `${y}-Q3` },
+  { suffix: "Q4", label: "Q4", key: (y) => `${y}-Q4` },
+  { suffix: "year", label: "Year only", key: (y) => `year-${y}` },
+];
+
+function summary(sel: string[]) {
+  if (!sel.length) return "Any start";
+  if (sel.length === 1) return startBucketLabel(sel[0]);
+  // same year: "Q1 · Q2 2027"
+  const years = new Set(sel.map((k) => k.match(/\d{4}/)?.[0] ?? ""));
+  if (years.size === 1 && !years.has("")) {
+    const y = [...years][0];
+    return `${sel.map((k) => startBucketLabel(k).replace(` ${y}`, "").replace(" (no month)", "")).join(" · ")} ${y}`;
+  }
+  return `${sel.length} periods`;
+}
+
+export function StartPicker({
+  value,
+  options,
+  onChange,
+}: {
+  value: string[];
+  options: { key: string; n: number }[];
+  onChange: (next: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  const count = Object.fromEntries(options.map((o) => [o.key, o.n]));
+  const years = [...new Set(options.map((o) => o.key.match(/\d{4}/)?.[0]).filter((y): y is string => !!y))].sort();
+  const selected = new Set(value);
+  const toggle = (k: string) => {
+    const next = new Set(selected);
+    if (next.has(k)) next.delete(k);
+    else next.add(k);
+    // keep calendar order in the URL
+    const order = ["immediate", ...years.flatMap((y) => ROW.map((r) => r.key(y))), "unknown"];
+    onChange(order.filter((o) => next.has(o)));
+  };
+
+  const chip = (k: string, label: string) => {
+    const n = count[k] ?? 0;
+    const on = selected.has(k);
+    return (
+      <button
+        key={k}
+        type="button"
+        disabled={!n && !on}
+        onClick={() => toggle(k)}
+        aria-pressed={on}
+        className={`flex min-w-0 flex-col items-center rounded-lg border px-2 py-1.5 text-xs transition disabled:cursor-default disabled:opacity-35 ${
+          on ? "border-ink bg-ink text-white" : "border-line bg-panel hover:border-gray-bd hover:bg-soft"
+        }`}
+      >
+        <span className="font-medium whitespace-nowrap">{label}</span>
+        <span className={`text-[10px] tabular-nums ${on ? "text-white/70" : "text-muted"}`}>{n || "–"}</span>
+      </button>
+    );
+  };
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className={`flex h-10 max-w-[240px] items-center gap-2 rounded-lg border bg-panel pr-7 pl-2.5 text-[13px] outline-none hover:border-gray-bd focus-visible:border-accent ${
+          value.length ? "border-ink/40 font-medium" : "border-line"
+        }`}
+      >
+        <CalendarClock className="size-4 shrink-0 text-muted" strokeWidth={1.7} />
+        <span className="truncate">{summary(value)}</span>
+        <span className="pointer-events-none absolute right-2.5 text-xs text-muted">▾</span>
+      </button>
+      {open && (
+        <div className="absolute left-0 z-30 mt-1 w-[min(560px,calc(100vw-2rem))] rounded-xl border border-line bg-panel p-3 shadow-lg">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-xs font-semibold">When does it start?</p>
+            {value.length > 0 && (
+              <button type="button" onClick={() => onChange([])} className="flex items-center gap-1 text-xs text-muted hover:text-ink">
+                <X className="size-3" /> Clear
+              </button>
+            )}
+          </div>
+          <div className="mb-2 grid grid-cols-2 gap-1.5 sm:w-1/2">
+            {chip("immediate", "Immediate")}
+            {chip("unknown", "Not stated")}
+          </div>
+          <div className="space-y-1.5">
+            {years.map((y) => (
+              <div key={y} className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] items-center gap-1.5">
+                <span className="text-xs font-semibold text-muted">{y}</span>
+                {ROW.map((r) => chip(r.key(y), r.label))}
+              </div>
+            ))}
+          </div>
+          <p className="mt-2.5 text-[11px] leading-snug text-muted">
+            Pick several to combine them (e.g. Q1 + Q2). A period that spans several months counts in the quarter it starts in.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
