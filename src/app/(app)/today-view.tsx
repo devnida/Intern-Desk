@@ -59,11 +59,11 @@ function Section({ icon: Icon, title, badge, href, children }: { icon: typeof Sp
 function Intro({ roles }: { roles: number }) {
   return (
     <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-soft px-5 py-4">
-      <div className="max-w-2xl space-y-1 text-sm">
-        <p className="font-semibold text-ink">
+      <div className="min-w-0 flex-1 space-y-1 text-sm">
+        <p className="font-semibold text-balance text-ink">
           {roles.toLocaleString("en-GB")} open finance internships from five public trackers, deduplicated and refreshed every day.
         </p>
-        <p className="text-muted">
+        <p className="max-w-2xl text-muted">
           Mark the ones you like, track your applications, set follow-ups and keep notes. There is no account: everything you do is saved
           only in this browser (back it up from <Link href="/settings" className="underline underline-offset-2 hover:text-ink">Your data</Link>).
         </p>
