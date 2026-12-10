@@ -1,4 +1,4 @@
-# Intern Desk (public)
+# Intern Desk (open)
 
 Public, login-free version of Intern Desk. Every day it imports the roles from five public trackers and deduplicates them; anyone can browse them and track their own applications. **There are no accounts: each visitor's stages, notes, checklist and hidden items live only in their browser's `localStorage`** (backup/restore as a JSON file from *Your data*). The server stores only the public catalog.
 
