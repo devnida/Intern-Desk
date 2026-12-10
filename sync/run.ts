@@ -42,6 +42,12 @@ async function main() {
   await migrate(db);
   // one sync at a time (a local run overlapping the GitHub Action would race on inserts)
   const lock = await db.connect();
+  // Neon may drop this idle connection during long tracker downloads: that ends the lock, not the sync
+  let lockLost = false;
+  lock.on("error", (e) => {
+    lockLost = true;
+    console.log(`::warning::sync lock connection dropped: ${e.message}`);
+  });
   const got = await lock.query<{ ok: boolean }>(`SELECT pg_try_advisory_lock(424242) AS ok`);
   if (!got.rows[0].ok) {
     console.error("another sync is running, exiting");
@@ -92,8 +98,11 @@ async function main() {
   if (full && failures < sources.length) {
     await db.query(`INSERT INTO kv (key, value) VALUES ('new_since', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [syncStart]);
   }
-  await lock.query(`SELECT pg_advisory_unlock(424242)`);
-  lock.release();
+  if (lockLost) lock.release(true);
+  else {
+    await lock.query(`SELECT pg_advisory_unlock(424242)`).catch(() => {});
+    lock.release();
+  }
   await db.end();
   await revalidateSite();
   // red GitHub Action (and an email) as soon as one tracker fails; the others are stored anyway
