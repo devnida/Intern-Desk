@@ -123,6 +123,11 @@ test("stage changes, applied date, checklist", () => {
   a = store.cleanData(JSON.parse(mem.get("intern-desk:v1")!)).apps["1"];
   assert.equal(a.applied_at, null, "cleared when moving back before applying");
 
+  store.setStages([{ id: 9, snap }], "interview");
+  store.saveDetails(9, snap, { stage: "interview", notes: "only notes", contact: "", follow_up: "", applied_on: "" });
+  a = store.cleanData(JSON.parse(mem.get("intern-desk:v1")!)).apps["9"];
+  assert.equal(a.applied_at, null, "editing notes doesn't invent an applied date");
+
   store.toggleChecklist(2, snap, "cv", true);
   const b = store.cleanData(JSON.parse(mem.get("intern-desk:v1")!)).apps["2"];
   assert.equal(b.stage, "interested", "ticking a document means you're working on it");
@@ -131,16 +136,18 @@ test("stage changes, applied date, checklist", () => {
 
 test("backup import keeps only valid data", () => {
   mem.clear();
-  assert.throws(() => store.importBackup("not json"));
-  assert.throws(() => store.importBackup('{"hello": 1}'));
-  const n = store.importBackup(
+  assert.throws(() => store.parseBackup("not json"));
+  assert.throws(() => store.parseBackup('{"hello": 1}'));
+  assert.throws(() => store.parseBackup('{"apps": {"1": {"stage": "bogus"}}}'), "a file with nothing readable is refused");
+  const parsed = store.parseBackup(
     JSON.stringify({
       apps: { "5": { stage: "offer", notes: "x".repeat(20000), events: [{ stage: "offer", at: "2027-01-01T00:00:00Z" }, { stage: "bogus", at: "x" }] }, abc: { stage: "applied" }, "6": { stage: "nope" } },
       hidden: { categories: { "Not a category": {}, Consulting: {} }, companies: { "7": { label: "<b>Seven</b>" } } },
       companyNotes: { "7": "note", x: "bad" },
     }),
   );
-  assert.equal(n, 1);
+  assert.equal(Object.keys(parsed.apps).length, 1);
+  assert.equal(store.restoreBackup(parsed), true);
   const d = store.cleanData(JSON.parse(mem.get("intern-desk:v1")!));
   assert.equal(d.apps["5"].notes.length, 10000);
   assert.equal(d.apps["5"].events.length, 1);

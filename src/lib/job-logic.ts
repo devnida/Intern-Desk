@@ -72,9 +72,10 @@ export function toRow(j: CatalogJob, ctx: Ctx): JobRow {
 }
 
 /** A tracked role that is no longer in the catalog, rebuilt from the copy saved with it. */
-export function rowFromSnap(id: number, a: AppRecord): JobRow | null {
-  const s = a.snap;
-  if (!s) return null;
+export function rowFromSnap(id: number, a: AppRecord): JobRow {
+  // without a saved copy (old or hand-edited backups) the stage and notes still need a row
+  const s = a.snap ?? { title: `Role #${id}`, company: "Unknown company", company_id: null, category: "Other", job_type: "Other",
+    countries: [], locations: [], start_period: null, closes_at: null, apply_url: null };
   return {
     id,
     title: s.title,

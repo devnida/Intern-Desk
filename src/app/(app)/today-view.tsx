@@ -55,6 +55,26 @@ function Section({ icon: Icon, title, badge, href, children }: { icon: typeof Sp
   );
 }
 
+/** For first-time visitors: what this is, and that nothing leaves the browser. */
+function Intro({ roles }: { roles: number }) {
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-soft px-5 py-4">
+      <div className="max-w-2xl space-y-1 text-sm">
+        <p className="font-semibold text-ink">
+          {roles.toLocaleString("en-GB")} open finance internships from five public trackers, deduplicated and refreshed every day.
+        </p>
+        <p className="text-muted">
+          Mark the ones you like, track your applications, set follow-ups and keep notes. There is no account: everything you do is saved
+          only in this browser (back it up from <Link href="/settings" className="underline underline-offset-2 hover:text-ink">Your data</Link>).
+        </p>
+      </div>
+      <Link href="/jobs" className="flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-sm font-medium text-white hover:opacity-90">
+        Browse roles <ArrowRight className="size-4" />
+      </Link>
+    </section>
+  );
+}
+
 export function TodayView() {
   const { desk, error, retry } = useDesk();
   if (!desk) return error ? <LoadError error={error} retry={retry} /> : <Skeleton rows={8} />;
@@ -62,6 +82,7 @@ export function TodayView() {
   const overdue = d.followUps.filter((r) => (daysFromToday(r.follow_up) ?? 0) < 0);
   return (
     <div className="space-y-6 px-5 py-6 md:px-6">
+      {desk.tracked.length === 0 && <Intro roles={desk.rows.filter((r) => r.is_open).length} />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="New since last sync" value={d.counts.fresh} href="/jobs?fresh=sync" tone="bg-rose-bg border-rose-bd" />
         <Stat label="Closing in 7 days" value={d.counts.closing7} href="/jobs?closes=7&stage=todo&sort=closes&dir=asc" tone="bg-orange-bg border-orange-bd" />

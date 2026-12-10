@@ -70,6 +70,12 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
+export async function generateMetadata({ params }: PageProps<"/companies/[id]">) {
+  const id = parseId((await params).id);
+  const data = id ? await getCompany(id) : null;
+  return { title: data ? `${data.company.name} · Intern Desk` : "Company · Intern Desk" };
+}
+
 export default function CompanyPage({ params }: PageProps<"/companies/[id]">) {
   return (
     <>

@@ -11,13 +11,16 @@ import type { SourceId } from "./meta";
 /** Closed roles stay in the catalog this long (so "Closed" filters and recent history still work). */
 export const CLOSED_DAYS = 120;
 
+/** Links come from third-party trackers: only http(s) ones may reach an href. */
+const web = (col: string) => `CASE WHEN ${col} ~* '^https?://' THEN ${col} END`;
+
 const JOB_COLS = `j.id, j.title, j.company, j.company_id, j.locations, j.countries, j.category, j.subcategory, j.job_type,
   j.start_period, j.start_month, j.start_estimated, j.opens_at, j.closes_at, j.rolling,
-  COALESCE(j.apply_url, c.careers_url) AS apply_url, j.requirements, j.first_seen, j.closed_at, j.initial, j.primary_source,
+  COALESCE(${web("j.apply_url")}, ${web("c.careers_url")}) AS apply_url, j.requirements, j.first_seen, j.closed_at, j.initial, j.primary_source,
   COALESCE((SELECT array_agg(DISTINCT l.source) FROM listings l WHERE l.job_id = j.id), '{}') AS sources,
   COALESCE((SELECT array_agg(DISTINCT l.source) FROM listings l WHERE l.job_id = j.id AND l.gone_at IS NULL AND NOT l.source_closed), '{}') AS live_sources`;
 
-const COMPANY_COLS = `c.id, c.name, c.tier, c.hr_email, c.careers_url, c.website, c.sources`;
+const COMPANY_COLS = `c.id, c.name, c.tier, c.hr_email, ${web("c.careers_url")} AS careers_url, ${web("c.website")} AS website, c.sources`;
 
 async function syncInfo(): Promise<SyncInfo> {
   const [kv, failing] = await Promise.all([
@@ -89,7 +92,7 @@ export async function getJob(id: number) {
   );
   if (!rows[0]) return null;
   const [listings, company, since] = await Promise.all([
-    q<Listing>(`SELECT source, ext_id, apply_url, source_url, source_closed, first_seen, last_seen, gone_at FROM listings WHERE job_id = $1 ORDER BY first_seen`, [id]),
+    q<Listing>(`SELECT source, ext_id, ${web("apply_url")} AS apply_url, ${web("source_url")} AS source_url, source_closed, first_seen, last_seen, gone_at FROM listings WHERE job_id = $1 ORDER BY first_seen`, [id]),
     rows[0].company_id ? q<CatalogCompany>(`SELECT ${COMPANY_COLS}, 0 AS total_roles FROM companies c WHERE c.id = $1`, [rows[0].company_id]) : Promise.resolve([]),
     newSince(),
   ]);

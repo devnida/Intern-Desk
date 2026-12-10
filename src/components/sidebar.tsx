@@ -70,19 +70,19 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="flex shrink-0 flex-col justify-between bg-sidebar px-4 py-6 md:w-56">
+    <aside className="flex shrink-0 flex-col justify-between bg-sidebar px-4 py-4 md:w-56 md:py-6">
       <div>
-        <Link href="/" className="mb-8 flex items-center gap-2 px-2">
+        <Link href="/" className="mb-3 flex items-center gap-2 px-2 md:mb-8">
           <span className="flex size-7 items-center justify-center rounded-md bg-ink text-sm font-bold text-white">I</span>
           <span className="text-lg font-semibold">Intern Desk</span>
         </Link>
-        <nav className="flex gap-1 overflow-x-auto md:flex-col">
+        <nav className="no-scrollbar flex gap-1 overflow-x-auto md:flex-col">
           {NAV.map((n) => (
             <NavLink key={n.href} {...n} active={active(n.href) && !(n.href === "/jobs" && src)} />
           ))}
         </nav>
 
-        <div className="mt-7">
+        <div className="mt-7 hidden md:block">
           <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-muted uppercase">Trackers</p>
           <div className="flex gap-1 overflow-x-auto md:flex-col">
             {trackerRow("", "All trackers", null, counts?.all.open)}
@@ -93,7 +93,7 @@ export function Sidebar() {
           <p className="mt-1.5 hidden px-3 text-[11px] leading-snug text-muted md:block">Open roles per tracker.</p>
         </div>
 
-        <nav className="mt-7 flex gap-1 overflow-x-auto md:flex-col">
+        <nav className="no-scrollbar mt-1 flex gap-1 overflow-x-auto md:mt-7 md:flex-col">
           {NAV2.map((n) => (
             <NavLink key={n.href} {...n} active={active(n.href)} />
           ))}

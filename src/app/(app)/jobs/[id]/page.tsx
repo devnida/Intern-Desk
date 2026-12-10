@@ -174,6 +174,12 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
+export async function generateMetadata({ params }: PageProps<"/jobs/[id]">) {
+  const id = parseId((await params).id);
+  const data = id ? await getJob(id) : null;
+  return { title: data ? `${data.job.title} · ${data.job.company} · Intern Desk` : "Role · Intern Desk" };
+}
+
 export default function JobPage({ params }: PageProps<"/jobs/[id]">) {
   return (
     <>

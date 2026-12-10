@@ -24,7 +24,7 @@ export function DetailForm({ id, snap }: { id: number; snap: JobSnap | null }) {
   };
   // only what the visitor typed; everything else follows the saved data (also from other tabs)
   const [edits, setEdits] = useState<Partial<Fields>>({});
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const value = (k: keyof Fields) => edits[k] ?? saved[k];
   const edit = (k: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setMessage(null);
@@ -34,7 +34,7 @@ export function DetailForm({ id, snap }: { id: number; snap: JobSnap | null }) {
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    saveDetails(id, snap, {
+    const ok = saveDetails(id, snap, {
       stage,
       applied_on: value("applied_on"),
       follow_up: value("follow_up"),
@@ -42,7 +42,7 @@ export function DetailForm({ id, snap }: { id: number; snap: JobSnap | null }) {
       notes: value("notes"),
     });
     setEdits({});
-    setMessage("Saved in this browser");
+    setMessage(ok ? { ok, text: "Saved in this browser" } : { ok, text: "Not saved: this browser refused to store it" });
   };
 
   return (
@@ -100,8 +100,8 @@ export function DetailForm({ id, snap }: { id: number; snap: JobSnap | null }) {
           Save
         </button>
         {message && !dirty && (
-          <span role="status" className="text-sm text-emerald-700">
-            {message}
+          <span role="status" className={`text-sm ${message.ok ? "text-emerald-700" : "text-red-600"}`}>
+            {message.text}
           </span>
         )}
         {dirty && <span className="text-xs text-muted">Unsaved changes</span>}

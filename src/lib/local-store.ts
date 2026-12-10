@@ -113,11 +113,22 @@ let saveError: string | null = null;
 const listeners = new Set<() => void>();
 
 function load(): LocalData {
+  let raw: string | null;
   try {
-    const raw = window.localStorage.getItem(KEY);
-    return raw ? cleanData(JSON.parse(raw)) : EMPTY;
+    raw = window.localStorage.getItem(KEY);
   } catch {
     persistent = false;
+    return EMPTY;
+  }
+  if (!raw) return EMPTY;
+  try {
+    return cleanData(JSON.parse(raw));
+  } catch {
+    // unreadable: keep a copy instead of overwriting it with the next change
+    try {
+      window.localStorage.setItem(`${KEY}:corrupt-${Date.now()}`, raw);
+      window.localStorage.removeItem(KEY);
+    } catch {}
     return EMPTY;
   }
 }
@@ -147,7 +158,8 @@ function subscribe(listener: () => void) {
   };
 }
 
-function commit(next: LocalData) {
+/** Saves and notifies; false when the browser refused to store it (it then lasts until reload). */
+function commit(next: LocalData): boolean {
   cache = next;
   try {
     window.localStorage.setItem(KEY, JSON.stringify(next));
@@ -158,10 +170,11 @@ function commit(next: LocalData) {
     saveError = e instanceof Error && e.name === "QuotaExceededError" ? "Browser storage is full" : "This browser doesn't allow saving data";
   }
   emit();
+  return persistent;
 }
 
-function update(fn: (d: LocalData) => LocalData) {
-  commit(fn(snapshot()));
+function update(fn: (d: LocalData) => LocalData): boolean {
+  return commit(fn(snapshot()));
 }
 
 /** The visitor's data; empty during the server render and hydration. */
@@ -202,7 +215,8 @@ function withStage(a: AppRecord, stage: Stage, now: string, form?: { appliedDay:
   let applied_at: string | null;
   if (RESET_APPLIED.includes(stage)) applied_at = null;
   // a calendar day: midday UTC keeps it on that day across Europe
-  else if (form) applied_at = form.appliedDay ? `${form.appliedDay}T12:00:00.000Z` : (a.applied_at ?? now);
+  // an emptied field clears the date, except when the role is only now being marked applied
+  else if (form) applied_at = form.appliedDay ? `${form.appliedDay}T12:00:00.000Z` : stage === "applied" && a.stage !== "applied" ? now : null;
   else applied_at = a.applied_at ?? (stage === "applied" ? now : null);
   return { ...a, stage, events, applied_at, updated_at: now };
 }
@@ -226,7 +240,7 @@ export function saveDetails(
   v: { stage: Stage; notes: string; contact: string; follow_up: string; applied_on: string },
 ) {
   const now = new Date().toISOString();
-  update((d) => {
+  return update((d) => {
     const prev = d.apps[String(id)] ?? blank(snap, now);
     const staged = withStage(prev, v.stage, now, { appliedDay: day(v.applied_on) });
     return {
@@ -299,8 +313,8 @@ export function exportBackup(): string {
   return JSON.stringify({ app: "intern-desk", exported_at: new Date().toISOString(), ...snapshot() }, null, 2);
 }
 
-/** Replaces this browser's data with a backup file. Returns how many tracked roles it holds. */
-export function importBackup(text: string): number {
+/** Reads and validates a backup file without applying it. */
+export function parseBackup(text: string): LocalData {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -309,8 +323,15 @@ export function importBackup(text: string): number {
   }
   if (!isObj(parsed) || !isObj(parsed.apps)) throw new Error("This isn't an Intern Desk backup");
   const data = cleanData(parsed);
-  commit(data);
-  return Object.keys(data.apps).length;
+  const entries = Object.keys(parsed.apps).length + (isObj(parsed.companyNotes) ? Object.keys(parsed.companyNotes).length : 0);
+  if (entries > 0 && Object.keys(data.apps).length + Object.keys(data.companyNotes).length === 0)
+    throw new Error("None of the roles in this file could be read, so nothing was restored");
+  return data;
+}
+
+/** Replaces this browser's data with a parsed backup. */
+export function restoreBackup(data: LocalData): boolean {
+  return commit(data);
 }
 
 export function clearAll() {

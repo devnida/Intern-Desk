@@ -8,7 +8,9 @@ import {
   clearAll,
   exportBackup,
   hideCategory,
-  importBackup,
+  parseBackup,
+  restoreBackup,
+  type LocalData,
   unhideCategory,
   unhideCompany,
   useHydrated,
@@ -25,16 +27,30 @@ function Backup() {
   const file = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [pending, setPending] = useState<LocalData | null>(null);
   const tracked = Object.values(data.apps).filter((a) => a.stage !== "new").length;
   const notes = Object.values(data.apps).filter((a) => a.notes).length + Object.keys(data.companyNotes).length;
   const hidden = Object.keys(data.hidden.companies).length + Object.keys(data.hidden.categories).length;
+
+  const apply = (backup: LocalData) => {
+    setPending(null);
+    const n = Object.keys(backup.apps).length;
+    setMessage(
+      restoreBackup(backup)
+        ? { ok: true, text: `Restored: ${n} ${n === 1 ? "role" : "roles"} with your stages and notes.` }
+        : { ok: false, text: "This browser refused to save the backup" },
+    );
+  };
 
   const restore = async (f: File | undefined) => {
     if (!f) return;
     try {
       if (f.size > 5_000_000) throw new Error("This file is too big to be an Intern Desk backup");
-      const n = importBackup(await f.text());
-      setMessage({ ok: true, text: `Restored: ${n} ${n === 1 ? "role" : "roles"} with your stages and notes.` });
+      const backup = parseBackup(await f.text());
+      if (tracked + notes + hidden > 0) {
+        setMessage(null);
+        setPending(backup);
+      } else apply(backup);
     } catch (e) {
       setMessage({ ok: false, text: e instanceof Error ? e.message : "Couldn't read the file" });
     } finally {
@@ -84,7 +100,22 @@ function Backup() {
             </button>
           )}
         </div>
-        <p className="text-xs text-muted">Restoring replaces what is stored here now.</p>
+        {pending ? (
+          <p className="flex flex-wrap items-center gap-2">
+            <span>
+              Replace what is stored here now with the {Object.keys(pending.apps).length} roles in this backup? Download a backup first if
+              you may need the current data.
+            </span>
+            <button onClick={() => apply(pending)} className={`${btn} border-[#f3a9b6] bg-rose-bg text-[#9f1d35] hover:bg-rose-bg`}>
+              Replace
+            </button>
+            <button onClick={() => setPending(null)} className="text-sm text-muted hover:text-ink">
+              Cancel
+            </button>
+          </p>
+        ) : (
+          <p className="text-xs text-muted">Restoring replaces what is stored here now.</p>
+        )}
         {message && (
           <p role="status" className={message.ok ? "text-emerald-700" : "text-red-600"}>
             {message.text}
