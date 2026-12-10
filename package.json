@@ -9,7 +9,7 @@
     "lint": "eslint",
     "sync": "tsx sync/run.ts",
     "migrate": "tsx sync/migrate.ts",
-    "test": "tsx --test sync/*.test.ts"
+    "test": "tsx --test sync/*.test.ts src/lib/*.test.ts"
   },
   "dependencies": {
     "@vercel/functions": "^3.12.2",

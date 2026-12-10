@@ -81,12 +81,12 @@ test("store: new, dedup across trackers, closed detection", { skip: !url }, asyn
   r = await run("trackr_de", [L({})], false);
   assert.equal(r.gone, 0);
 
-  // "b" comes back -> reopened, application kept
-  await db.query(`INSERT INTO applications (job_id, stage) SELECT id, 'applied' FROM jobs WHERE title = 'PE Intern'`);
+  // "b" comes back -> reopened, same id (visitors' saved stages point at it)
+  const bId = (await db.query(`SELECT id FROM jobs WHERE title = 'PE Intern'`)).rows[0].id;
   await run("trackr_de", [L({}), L({ extId: "b", title: "PE Intern", category: "Private Equity" }), L({ extId: "c", title: "ECM Intern" })]);
-  const b2 = (await db.query(`SELECT j.closed_at, a.stage FROM jobs j JOIN applications a ON a.job_id = j.id WHERE title = 'PE Intern'`)).rows[0];
+  const b2 = (await db.query(`SELECT id, closed_at FROM jobs WHERE title = 'PE Intern'`)).rows[0];
   assert.equal(b2.closed_at, null);
-  assert.equal(b2.stage, "applied");
+  assert.equal(b2.id, bId);
 
   // same tracker, two roles with identical title/company/country -> kept apart
   await run("trackr_de", [L({}), L({ extId: "b", title: "PE Intern" }), L({ extId: "c", title: "ECM Intern" }), L({ extId: "d", title: "ECM Intern" })]);

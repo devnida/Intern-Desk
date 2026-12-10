@@ -314,7 +314,6 @@ export async function refreshJobState(db: pg.Pool) {
                  count(*) FILTER (WHERE gone_at IS NULL AND NOT source_closed) AS active
           FROM listings GROUP BY job_id) s
     WHERE s.job_id = j.id`);
-  // jobs whose listings were all re-pointed elsewhere
-  await db.query(`DELETE FROM jobs j WHERE NOT EXISTS (SELECT 1 FROM listings l WHERE l.job_id = j.id)
-                  AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id)`);
+  // jobs whose listings were all re-pointed elsewhere (visitors keep a snapshot of roles they track)
+  await db.query(`DELETE FROM jobs j WHERE NOT EXISTS (SELECT 1 FROM listings l WHERE l.job_id = j.id)`);
 }

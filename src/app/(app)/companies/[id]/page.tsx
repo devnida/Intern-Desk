@@ -2,22 +2,23 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Mail, Globe } from "lucide-react";
-import { requireSession } from "@/lib/auth";
+import { connection } from "next/server";
 import { getCompany } from "@/lib/queries";
+import { jobStatus } from "@/lib/job-logic";
+import { zurichToday } from "@/lib/dates";
 import { parseId } from "@/lib/filters";
-import { CompanyAvatar, Empty, Skeleton, SourceDot, Tag, sourceLabel } from "@/components/ui";
-import { JobsTable } from "@/components/jobs-table";
-import { CompanyNotes, HideToggle } from "./company-client";
+import { CompanyAvatar, Skeleton, SourceDot, Tag, sourceLabel } from "@/components/ui";
+import { ActedOn, CompanyNotes, CompanyRoles, HideToggle } from "./company-client";
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
-  await requireSession();
   const id = parseId((await params).id);
   if (id === null) notFound();
+  await connection(); // "open" depends on today's date
   const data = await getCompany(id);
   if (!data) notFound();
-  const { company: c, jobs, hidden } = data;
-  const open = jobs.filter((j) => j.is_open).length;
-  const yours = jobs.filter((j) => j.stage !== "new");
+  const { company: c, jobs } = data;
+  const today = zurichToday();
+  const open = jobs.filter((j) => jobStatus(j, today) === "open").length;
   return (
     <>
       <div className="grid gap-0 border-b border-line lg:grid-cols-[1fr_380px]">
@@ -27,7 +28,8 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
             <div>
               <h2 className="text-xl font-semibold">{c.name}</h2>
               <p className="text-sm text-muted">
-                {open} open {open === 1 ? "role" : "roles"} · {jobs.length} in total · {yours.length} you acted on
+                {open} open {open === 1 ? "role" : "roles"} · {jobs.length} in total
+                <ActedOn ids={jobs.map((j) => j.id)} />
               </p>
             </div>
           </div>
@@ -55,15 +57,15 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
                 <Globe className="size-3.5" /> Website
               </a>
             )}
-            <HideToggle id={c.id} hidden={hidden} />
+            <HideToggle id={c.id} name={c.name} />
           </div>
         </section>
         <aside className="px-5 py-6 md:px-6 lg:border-l lg:border-line">
-          <CompanyNotes id={c.id} notes={c.notes ?? ""} />
+          <CompanyNotes id={c.id} />
         </aside>
       </div>
       <h3 className="px-5 pt-5 pb-3 text-sm font-semibold md:px-6">All roles at {c.name}</h3>
-      {jobs.length ? <JobsTable rows={jobs} sortable={false} /> : <Empty>No roles listed right now. The HR email and careers page above still work for speculative applications.</Empty>}
+      <CompanyRoles jobs={jobs} newSince={data.newSince} />
     </>
   );
 }

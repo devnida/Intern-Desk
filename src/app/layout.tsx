@@ -10,7 +10,7 @@ const poppins = Poppins({
 
 export const metadata: Metadata = {
   title: "Intern Desk",
-  description: "Finance internship roles from several trackers, and your applications",
+  description: "Every finance internship from five public trackers in one place, with a free application tracker. No account needed.",
   robots: { index: false, follow: false },
 };
 

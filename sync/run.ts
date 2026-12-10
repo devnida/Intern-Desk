@@ -95,10 +95,24 @@ async function main() {
   await lock.query(`SELECT pg_advisory_unlock(424242)`);
   lock.release();
   await db.end();
+  await revalidateSite();
   // red GitHub Action (and an email) as soon as one tracker fails; the others are stored anyway
   if (failures > 0) {
     console.log(`::error::${failures} of ${sources.length} trackers failed (see Sync status in the app)`);
     process.exit(1);
+  }
+}
+
+/** Tell the website to drop its cached catalog (optional: otherwise it refreshes within the hour). */
+async function revalidateSite() {
+  const url = process.env.REVALIDATE_URL;
+  const secret = process.env.REVALIDATE_SECRET;
+  if (!url || !secret) return;
+  try {
+    const res = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(20_000) });
+    console.log(res.ok ? "✓ website cache refreshed" : `::warning::website refresh failed: HTTP ${res.status}`);
+  } catch (e) {
+    console.log(`::warning::website refresh failed: ${e instanceof Error ? e.message : e}`);
   }
 }
 

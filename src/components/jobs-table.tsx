@@ -1,36 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
 import { MoreVertical, ExternalLink, FileText, Archive, Heart, Send, ChevronDown, EyeOff, Building2, ArrowUp, ArrowDown } from "lucide-react";
-import { bulkSetStage, hideCategory, hideCompany, setStage } from "@/app/actions";
+import { hideCategory, hideCompany, setStages, snapOf } from "@/lib/local-store";
 import { STAGES, STAGE_META, type Stage } from "@/lib/meta";
 import { defaultDir, type SortKey } from "@/lib/filters";
-import type { JobRow } from "@/lib/queries";
+import type { JobRow } from "@/lib/catalog";
 import { ClosesCell, CompanyAvatar, NewBadge, SourceDots, StatusPill, Tag, TONE, fmtShort } from "./ui";
 
-export function StageSelect({ id, stage }: { id: number; stage: Stage }) {
-  const [value, setValue] = useState(stage);
-  const [prevStage, setPrevStage] = useState(stage);
-  const [pending, start] = useTransition();
-  if (prevStage !== stage) {
-    // the server changed the stage (e.g. bulk action): follow it
-    setPrevStage(stage);
-    setValue(stage);
-  }
+const setStage = (row: JobRow, stage: Stage) => setStages([{ id: row.id, snap: snapOf(row) }], stage);
+
+export function StageSelect({ row }: { row: JobRow }) {
+  const value = row.stage;
   return (
-    <span className={`relative inline-flex items-center ${pending ? "opacity-50" : ""}`}>
+    <span className="relative inline-flex items-center">
       <select
         aria-label="Stage"
         value={value}
-        disabled={pending}
-        onChange={(e) => {
-          const v = e.target.value as Stage;
-          setValue(v);
-          start(() => setStage(id, v));
-        }}
+        onChange={(e) => setStage(row, e.target.value as Stage)}
         className={`h-7 cursor-pointer appearance-none rounded-full border pr-6 pl-3 text-xs leading-none outline-none [field-sizing:content] focus-visible:ring-2 focus-visible:ring-ink/30 ${TONE[STAGE_META[value].tone]}`}
       >
         {STAGES.map((s) => (
@@ -50,7 +40,6 @@ const MENU_H = 340;
 function RowMenu({ row }: { row: JobRow }) {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const open = pos !== null;
-  const [, start] = useTransition();
   const btn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const close = () => setPos(null);
@@ -84,9 +73,9 @@ function RowMenu({ row }: { row: JobRow }) {
     };
   }, [open]);
 
-  const run = (fn: () => Promise<void>) => {
+  const run = (fn: () => void) => {
     close();
-    start(fn);
+    fn();
   };
   const item = "flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-soft";
   return (
@@ -123,18 +112,18 @@ function RowMenu({ row }: { row: JobRow }) {
               </Link>
             )}
             <div className="my-1 border-t border-line" />
-            <button onClick={() => run(() => setStage(row.id, "interested"))} className={item}>
+            <button onClick={() => run(() => setStage(row, "interested"))} className={item}>
               <Heart className="size-4 text-muted" /> Interested
             </button>
-            <button onClick={() => run(() => setStage(row.id, "applied"))} className={item}>
+            <button onClick={() => run(() => setStage(row, "applied"))} className={item}>
               <Send className="size-4 text-muted" /> Applied
             </button>
-            <button onClick={() => run(() => setStage(row.id, "discarded"))} className={item}>
+            <button onClick={() => run(() => setStage(row, "discarded"))} className={item}>
               <Archive className="size-4 text-muted" /> Discard
             </button>
             <div className="my-1 border-t border-line" />
             {row.company_id && (
-              <button onClick={() => run(() => hideCompany(row.company_id!))} className={item}>
+              <button onClick={() => run(() => hideCompany(row.company_id!, row.company))} className={item}>
                 <EyeOff className="size-4 shrink-0 text-muted" /> <span className="truncate">Hide {row.company}</span>
               </button>
             )}
@@ -196,7 +185,6 @@ function SortTh({ label, k, className = "" }: { label: string; k?: SortKey; clas
 
 export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?: boolean }) {
   const [picked, setSelected] = useState<Set<number>>(new Set());
-  const [pending, start] = useTransition();
   const ids = rows.map((r) => r.id);
   // only rows still on screen count as selected (after filtering / paging)
   const selected = new Set(ids.filter((i) => picked.has(i)));
@@ -210,11 +198,13 @@ export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?
       return n;
     });
 
-  const bulk = (stage: Stage) =>
-    start(async () => {
-      await bulkSetStage([...selected], stage);
-      setSelected(new Set());
-    });
+  const bulk = (stage: Stage) => {
+    setStages(
+      rows.filter((r) => selected.has(r.id)).map((r) => ({ id: r.id, snap: snapOf(r) })),
+      stage,
+    );
+    setSelected(new Set());
+  };
 
   return (
     <div>
@@ -225,9 +215,8 @@ export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?
           {(["interested", "applied", "discarded", "new"] as Stage[]).map((s) => (
             <button
               key={s}
-              disabled={pending}
               onClick={() => bulk(s)}
-              className={`rounded-full border px-3 py-1 text-xs ${TONE[STAGE_META[s].tone]} disabled:opacity-50`}
+              className={`rounded-full border px-3 py-1 text-xs ${TONE[STAGE_META[s].tone]}`}
             >
               {STAGE_META[s].short}
             </button>
@@ -238,7 +227,7 @@ export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className={`w-full min-w-[960px] table-fixed border-collapse text-sm ${pending ? "opacity-60" : ""}`}>
+        <table className={`w-full min-w-[960px] table-fixed border-collapse text-sm`}>
           <colgroup>
             <col className="w-11" />
             <col />
@@ -355,7 +344,7 @@ export function JobsTable({ rows, sortable = true }: { rows: JobRow[]; sortable?
                   <SourceDots sources={r.sources} />
                 </td>
                 <td className="px-2 py-2.5">
-                  <StageSelect id={r.id} stage={r.stage} />
+                  <StageSelect row={r} />
                 </td>
                 <td className="px-1 py-2.5">
                   <RowMenu row={r} />

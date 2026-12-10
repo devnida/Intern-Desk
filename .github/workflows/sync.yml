@@ -27,3 +27,6 @@ jobs:
       - run: npm run sync
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # optional: refresh the website's cached catalog right after the sync
+          REVALIDATE_URL: ${{ vars.REVALIDATE_URL }}
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}

@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { CalendarCheck, Briefcase, KanbanSquare, Building2, RefreshCw, EyeOff, LogOut, Layers } from "lucide-react";
-import { logout } from "@/app/actions";
+import { CalendarCheck, Briefcase, KanbanSquare, Building2, RefreshCw, HardDrive, Layers, TriangleAlert } from "lucide-react";
 import { SOURCE_META, type SourceId } from "@/lib/meta";
+import { trackerCounts } from "@/lib/job-logic";
+import { useDesk } from "@/lib/use-desk";
+import { useSaveProblem } from "@/lib/local-store";
 
 const NAV = [
   { href: "/", label: "Today", icon: CalendarCheck },
@@ -14,7 +16,7 @@ const NAV = [
 ];
 const NAV2 = [
   { href: "/trackers", label: "Sync status", icon: RefreshCw },
-  { href: "/settings", label: "Hidden", icon: EyeOff },
+  { href: "/settings", label: "Your data", icon: HardDrive },
 ];
 
 export type TrackerCounts = {
@@ -36,7 +38,10 @@ function NavLink({ href, label, icon: Icon, active }: { href: string; label: str
   );
 }
 
-export function Sidebar({ counts }: { counts: TrackerCounts | null }) {
+export function Sidebar() {
+  const { desk } = useDesk();
+  const counts: TrackerCounts | null = desk ? trackerCounts(desk.rows, desk.ctx) : null;
+  const saveProblem = useSaveProblem();
   const path = usePathname();
   const sp = useSearchParams();
   const src = path === "/jobs" ? (sp.get("src") ?? "") : null;
@@ -94,11 +99,18 @@ export function Sidebar({ counts }: { counts: TrackerCounts | null }) {
           ))}
         </nav>
       </div>
-      <form action={logout} className="mt-4 md:mt-6">
-        <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted hover:bg-[#efeff2] hover:text-ink">
-          <LogOut className="size-[18px]" strokeWidth={1.6} /> Log out
-        </button>
-      </form>
+      {saveProblem ? (
+        <p role="alert" className="mt-4 flex gap-2 rounded-lg border border-orange-bd bg-orange-bg px-3 py-2 text-[11px] leading-snug text-[#9a3b12] md:mt-6">
+          <TriangleAlert className="size-3.5 shrink-0" /> {saveProblem}: your changes are lost when you close this tab.
+        </p>
+      ) : (
+        <p className="mt-4 hidden px-3 text-[11px] leading-snug text-muted md:mt-6 md:block">
+          No account needed: your stages and notes are saved in this browser only.{" "}
+          <Link href="/settings" className="underline underline-offset-2 hover:text-ink">
+            Back up
+          </Link>
+        </p>
+      )}
     </aside>
   );
 }

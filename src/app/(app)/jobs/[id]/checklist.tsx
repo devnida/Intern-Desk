@@ -1,7 +1,6 @@
 "use client";
 
-import { useOptimistic, useTransition } from "react";
-import { toggleChecklist } from "@/app/actions";
+import { toggleChecklist, useLocalData, type JobSnap } from "@/lib/local-store";
 import { CHECKLIST, type Requirement, type Requirements } from "@/lib/meta";
 
 const REQ_LABEL: Record<Requirement, { text: string; cls: string }> = {
@@ -10,17 +9,8 @@ const REQ_LABEL: Record<Requirement, { text: string; cls: string }> = {
   no: { text: "not needed", cls: "bg-soft text-muted border-line" },
 };
 
-export function Checklist({
-  id,
-  checklist,
-  requirements,
-}: {
-  id: number;
-  checklist: Record<string, boolean>;
-  requirements: Requirements | null;
-}) {
-  const [state, setOptimistic] = useOptimistic(checklist, (s, [k, v]: [string, boolean]) => ({ ...s, [k]: v }));
-  const [, start] = useTransition();
+export function Checklist({ id, snap, requirements }: { id: number; snap: JobSnap | null; requirements: Requirements | null }) {
+  const state = useLocalData().apps[String(id)]?.checklist ?? {};
   const done = CHECKLIST.filter((c) => state[c.key]).length;
   return (
     <section>
@@ -39,13 +29,7 @@ export function Checklist({
                 <input
                   type="checkbox"
                   checked={Boolean(state[c.key])}
-                  onChange={(e) => {
-                    const v = e.target.checked;
-                    start(async () => {
-                      setOptimistic([c.key, v]);
-                      await toggleChecklist(id, c.key, v);
-                    });
-                  }}
+                  onChange={(e) => toggleChecklist(id, snap, c.key, e.target.checked)}
                   className="size-4 accent-ink"
                 />
                 <span className={state[c.key] ? "text-muted line-through" : ""}>{c.label}</span>

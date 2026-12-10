@@ -66,34 +66,7 @@ CREATE INDEX IF NOT EXISTS listings_job ON listings (job_id);
 CREATE INDEX IF NOT EXISTS listings_source ON listings (source);
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS misses int NOT NULL DEFAULT 0;
 
-CREATE TABLE IF NOT EXISTS applications (
-  job_id      int PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
-  stage       text NOT NULL DEFAULT 'new',
-  notes       text,
-  contact     text,
-  follow_up   date,
-  applied_at  timestamptz,
-  checklist   jsonb NOT NULL DEFAULT '{}',
-  updated_at  timestamptz NOT NULL DEFAULT now()
-);
-
--- every stage change, for the statistics (response rate, time to answer)
-CREATE TABLE IF NOT EXISTS stage_events (
-  id      serial PRIMARY KEY,
-  job_id  int NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
-  stage   text NOT NULL,
-  at      timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS stage_events_job ON stage_events (job_id, at);
-
--- hidden companies / categories
-CREATE TABLE IF NOT EXISTS hidden (
-  kind        text NOT NULL CHECK (kind IN ('company', 'category')),
-  value       text NOT NULL,
-  label       text,
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (kind, value)
-);
+-- personal data (applications, stage history, hidden items, notes) lives in each visitor's browser
 
 CREATE TABLE IF NOT EXISTS sync_runs (
   id           serial PRIMARY KEY,
@@ -109,12 +82,6 @@ CREATE TABLE IF NOT EXISTS sync_runs (
   error        text
 );
 CREATE INDEX IF NOT EXISTS sync_runs_source ON sync_runs (source, id DESC);
-
-CREATE TABLE IF NOT EXISTS login_failures (
-  ip  text NOT NULL,
-  at  timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS login_failures_ip ON login_failures (ip, at);
 
 CREATE TABLE IF NOT EXISTS kv (
   key    text PRIMARY KEY,

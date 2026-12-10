@@ -2,17 +2,19 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Mail, Building2, Info } from "lucide-react";
-import { requireSession } from "@/lib/auth";
+import { connection } from "next/server";
 import { getJob } from "@/lib/queries";
 import { parseId } from "@/lib/filters";
-import { SOURCE_META, isSource, STAGE_META } from "@/lib/meta";
+import { SOURCE_META, isSource } from "@/lib/meta";
+import { jobStatus } from "@/lib/job-logic";
+import { snapOf } from "@/lib/catalog";
+import { zurichToday } from "@/lib/dates";
 import {
   ClosesCell,
   CompanyAvatar,
   NewBadge,
   Skeleton,
   SourceDot,
-  StageBadge,
   StatusPill,
   STATUS_LABEL,
   Tag,
@@ -20,8 +22,7 @@ import {
   fmtDateTime,
   sourceLabel,
 } from "@/components/ui";
-import { DetailForm } from "./detail-form";
-import { Checklist } from "./checklist";
+import { MissingRole, PersonalPanel, RoleHistory, RoleStage } from "./role-client";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -33,13 +34,15 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
-  await requireSession();
   const id = parseId((await params).id);
   if (id === null) notFound();
-  const job = await getJob(id);
-  if (!job) notFound();
-  const company = job.companyInfo;
-  const isTrakviaOnly = job.listings.every((l) => l.source === "trakvia");
+  await connection(); // status depends on today's date
+  const data = await getJob(id);
+  if (!data) return <MissingRole id={id} />;
+  const { listings, company } = data;
+  const status = jobStatus(data.job, zurichToday());
+  const job = { ...data.job, status, is_open: status === "open", is_new: !data.job.initial && data.job.first_seen >= data.newSince };
+  const isTrakviaOnly = listings.every((l) => l.source === "trakvia");
 
   return (
     <div className="grid gap-0 lg:grid-cols-[1fr_380px]">
@@ -62,7 +65,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <StageBadge stage={job.stage} />
+          <RoleStage id={job.id} />
           {job.is_new && <NewBadge />}
           <StatusPill status={job.status} />
           <Tag>{job.category}</Tag>
@@ -112,9 +115,9 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           </div>
         )}
 
-        <h3 className="mt-7 mb-2 text-sm font-semibold">Trackers listing this role ({job.listings.length})</h3>
+        <h3 className="mt-7 mb-2 text-sm font-semibold">Trackers listing this role ({listings.length})</h3>
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line text-sm">
-          {job.listings.map((l) => (
+          {listings.map((l) => (
             <li key={l.source + l.ext_id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
               <span className="flex min-w-[150px] items-center gap-2 font-medium">
                 <SourceDot source={l.source} /> {isSource(l.source) ? SOURCE_META[l.source].label : l.source}
@@ -161,33 +164,11 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           </>
         )}
 
-        {job.events.length > 0 && (
-          <>
-            <h3 className="mt-7 mb-2 text-sm font-semibold">History</h3>
-            <ol className="space-y-1.5 text-sm">
-              {job.events.map((e, i) => (
-                <li key={i} className="flex items-center gap-3">
-                  <span className="w-32 shrink-0 text-xs text-muted">{fmtDateTime(e.at)}</span>
-                  {STAGE_META[e.stage] ? <StageBadge stage={e.stage} /> : e.stage}
-                </li>
-              ))}
-            </ol>
-          </>
-        )}
+        <RoleHistory id={job.id} />
       </section>
 
       <aside className="space-y-7 px-5 py-6 md:px-6">
-        <DetailForm
-          id={job.id}
-          initial={{
-            stage: job.stage,
-            notes: job.notes ?? "",
-            contact: job.contact ?? "",
-            follow_up: job.follow_up ?? "",
-            applied_at: job.applied_at ? job.applied_at.slice(0, 10) : "",
-          }}
-        />
-        <Checklist id={job.id} checklist={job.checklist} requirements={job.requirements} />
+        <PersonalPanel id={job.id} snap={snapOf(job)} requirements={job.requirements} />
       </aside>
     </div>
   );

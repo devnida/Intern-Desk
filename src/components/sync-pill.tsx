@@ -1,14 +1,15 @@
+"use client";
+
 import Link from "next/link";
-import { requireSession } from "@/lib/auth";
-import { syncState } from "@/lib/queries";
+import { useCatalog } from "@/lib/use-desk";
 import { fmtDateTime } from "./ui";
 
 /** "Synced 09 Dec, 06:12" (orange when a tracker failed, red when stale > 36h). */
-export async function SyncPill() {
-  await requireSession();
-  const s = await syncState();
-  const stale = s.stale;
-  const tone = stale
+export function SyncPill() {
+  const { catalog } = useCatalog();
+  if (!catalog) return <span className="h-9 w-44 animate-pulse rounded-full bg-soft" aria-hidden />;
+  const s = catalog.sync;
+  const tone = s.stale
     ? "border-[#f3a9b6] bg-rose-bg text-[#9f1d35]"
     : s.failing.length
       ? "border-orange-bd bg-orange-bg text-[#9a3b12]"

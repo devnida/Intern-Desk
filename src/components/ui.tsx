@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import { SOURCE_META, STAGE_META, isSource, type Stage } from "@/lib/meta";
+import { daysFromToday, toDate, zurichToday } from "@/lib/dates";
+
+export { daysFromToday, zurichToday };
 
 export const TONE: Record<string, string> = {
   rose: "bg-rose-bg border-rose-bd",
@@ -57,8 +60,8 @@ export function sourceLabel(s: string) {
 }
 
 /** Compact tracker indicator for tables: coloured dots with the names on hover. */
-export function SourceDots({ sources }: { sources: string }) {
-  const list = (sources ?? "").split(",").filter(Boolean);
+export function SourceDots({ sources }: { sources: readonly string[] }) {
+  const list = sources;
   return (
     <span className="flex flex-wrap items-center gap-1" title={list.map(sourceLabel).join(", ")}>
       {list.map((s) => (
@@ -69,8 +72,8 @@ export function SourceDots({ sources }: { sources: string }) {
   );
 }
 
-export function SourceChips({ sources }: { sources: string }) {
-  const list = (sources ?? "").split(",").filter(Boolean);
+export function SourceChips({ sources }: { sources: readonly string[] }) {
+  const list = sources;
   return (
     <div className="flex flex-col gap-0.5">
       {list.map((s) => (
@@ -115,8 +118,6 @@ const dtfTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Zurich",
 });
 
-const toDate = (v: string) => new Date(v.length === 10 ? `${v}T12:00:00Z` : v);
-
 export function fmtDate(v: string | null | undefined) {
   if (!v) return "—";
   const d = toDate(v);
@@ -144,19 +145,6 @@ export function fmtDateTime(v: string | null | undefined) {
   if (!v) return "—";
   const d = new Date(v);
   return Number.isNaN(d.getTime()) ? v : dtfTime.format(d);
-}
-
-const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" });
-/** Today's date in Zurich as YYYY-MM-DD (not UTC). */
-export function zurichToday() {
-  return ymd.format(new Date());
-}
-
-export function daysFromToday(v: string | null | undefined): number | null {
-  if (!v) return null;
-  const d = toDate(v.slice(0, 10)).getTime();
-  const today = toDate(zurichToday()).getTime();
-  return Math.round((d - today) / 86400000);
 }
 
 export function relDays(v: string | null | undefined) {
@@ -217,6 +205,18 @@ export function Skeleton({ rows = 6 }: { rows?: number }) {
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="h-10 rounded-md bg-soft" />
       ))}
+    </div>
+  );
+}
+
+/** The catalog couldn't be downloaded. */
+export function LoadError({ error, retry }: { error: string; retry: () => void }) {
+  return (
+    <div className="px-6 py-12 text-center text-sm text-muted">
+      <p>The roles couldn&apos;t be loaded ({error}).</p>
+      <button onClick={retry} className="mt-3 rounded-lg border border-line px-4 py-2 text-ink hover:bg-soft">
+        Try again
+      </button>
     </div>
   );
 }

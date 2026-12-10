@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { CheckCircle2, XCircle, ExternalLink } from "lucide-react";
-import { requireSession } from "@/lib/auth";
 import { trackersData } from "@/lib/queries";
 import { SOURCES, SOURCE_META } from "@/lib/meta";
 import { PageHeader, Skeleton, fmtDateTime } from "@/components/ui";
@@ -9,12 +8,11 @@ import { PageHeader, Skeleton, fmtDateTime } from "@/components/ui";
 export const metadata = { title: "Sync status · Intern Desk" };
 
 async function Content() {
-  await requireSession();
   const d = await trackersData();
   return (
     <div className="space-y-6 px-5 py-6 md:px-6">
       <p className="text-sm text-muted">
-        All trackers are checked once a day (around 06:00 Zurich time). Last sync: <strong className="text-ink">{fmtDateTime(d.syncFinished)}</strong>.
+        All trackers are checked once a day (around 06:00 Zurich time). Last sync: <strong className="text-ink">{fmtDateTime(d.sync.finished)}</strong>.
         A role that disappears from its tracker is marked <em>Closed</em>; one whose deadline has passed shows <em>Deadline passed</em>.
       </p>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
